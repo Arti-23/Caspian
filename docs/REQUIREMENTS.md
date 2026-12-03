@@ -37,8 +37,8 @@ Fuente de verdad: cuestionario original de 48 respuestas y confirmaciones poster
 | 32 | USD 0 de infraestructura durante desarrollo. |
 | 33 | Solo suscripción ChatGPT; no API facturada. |
 | 34 | Ejecución en PC local. |
-| 35 | Continuo mientras haya presupuesto y tareas. |
-| 36 | Auto-merge de cambios validados, excepto operaciones protegidas. |
+| 35 | Continuo mientras haya tareas listas y Codex permita ejecuciones con la suscripción. Sin presupuesto diario propio. |
+| 36 | Push directo a `develop` de cambios validados. Promoción de `develop` a `prod` por PR autorizado con revisión y CI. Los cambios protegidos requieren aprobación humana. |
 | 37 | Orquestador con subagentes especializados. |
 | 38 | Hasta dos tareas independientes simultáneas. |
 | 39 | Agente genera, refina y prioriza backlog automáticamente. |
@@ -47,9 +47,9 @@ Fuente de verdad: cuestionario original de 48 respuestas y confirmaciones poster
 | 42 | IA propone nuevas Skills; aprobación humana obligatoria. |
 | 43 | Tests unitarios automatizados; navegador manual por usuario. |
 | 44 | Cobertura enfocada en lógica crítica, sin umbral global arbitrario. |
-| 45 | Revisor especializado e independiente + validaciones automáticas. |
+| 45 | Validaciones automáticas para todos los cambios. Revisión independiente para cambios protegidos y promociones a `prod`. |
 | 46 | Lint, typecheck, build obligatorios; también ejecutar unit tests por 43. |
-| 47 | Deploy automático tras merge validado, una vez autorizado el entorno productivo. |
+| 47 | Despliegue automático en Vercel cuando se actualiza `prod`, una vez autorizado y configurado el entorno productivo. |
 | 48 | Documentación, Git y estado persistente. |
 
 Confirmación adicional: ninguna IA integrada al producto. No Playwright, Sentry ni Figma inicialmente. No pagos, pedidos persistidos, facturación, CRM, personal, logística, marketplace, reserva de stock ni AWS inicialmente.

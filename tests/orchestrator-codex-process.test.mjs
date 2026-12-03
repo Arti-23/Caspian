@@ -10,6 +10,31 @@ function invocation(program, overrides = {}) {
   return { executable: process.execPath, args: ["-e", program], cwd: process.cwd(), timeoutMs: 2000, ...overrides };
 }
 
+test("Windows cierra el árbol aunque el proceso principal salga primero", { skip: process.platform !== "win32" }, async () => {
+  const directory = await mkdtemp(join(tmpdir(), "caspian-orphan-"));
+  const marker = join(directory, "pid");
+  const descendant = 'require("node:fs").writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 6000)';
+  const program = [
+    'const { existsSync } = require("node:fs")',
+    'require("node:child_process").spawn(process.execPath, ["-e", process.argv[1], process.argv[2]], { stdio: "inherit" }).unref()',
+    'setInterval(() => { if (existsSync(process.argv[2])) process.exit(7) }, 20)',
+  ].join("; ");
+
+  try {
+    const result = await runCodexProcess(invocation(program, {
+      args: ["-e", program, descendant, marker],
+      timeoutMs: 4000,
+    }), { dryRun: false });
+    assert.deepEqual(result, { status: "exited", exitCode: 7, turn: { status: "failed" } });
+    const pid = Number(await readFile(marker, "utf8"));
+    assert.ok(pid > 0);
+    assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+  } finally {
+    await rm(marker, { force: true });
+    await rmdir(directory);
+  }
+});
+
 test("dry-run omite el proceso incluso cuando el ejecutable no existe", async () => {
   const result = await runCodexProcess(invocation("", { executable: "caspian-nonexistent-fixture" }), { dryRun: true });
   assert.deepEqual(result, { status: "dry-run" });

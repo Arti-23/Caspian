@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, rmdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { runCodexProcess } from "../tools/orchestrator/src/adapters/codex-process.ts";
 
 function invocation(program, overrides = {}) {
@@ -35,3 +39,40 @@ test("termina un proceso al vencer el timeout y permite cancelar", async () => {
   controller.abort();
   assert.deepEqual(await running, { status: "interrupted", reason: "cancelled" });
 });
+
+for (const reason of ["cancelled", "terminated"]) {
+  test(`Windows termina también el proceso descendiente al devolver ${reason}`, { skip: process.platform !== "win32" }, async () => {
+    const directory = await mkdtemp(join(tmpdir(), "caspian-cancel-"));
+    const marker = join(directory, "pid");
+    const controller = new AbortController();
+    const descendant = 'require("node:fs").writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 6000)';
+    const program = 'require("node:child_process").spawn(process.execPath, ["-e", process.argv[1], process.argv[2]], { stdio: "ignore" }); setTimeout(() => {}, 6000)';
+    const running = runCodexProcess(invocation(program, {
+      args: ["-e", program, descendant, marker],
+      timeoutMs: reason === "cancelled" ? 5000 : 2500,
+      signal: controller.signal,
+    }), { dryRun: false });
+
+    try {
+      let pid;
+      for (let attempt = 0; attempt < 100 && !pid; attempt++) {
+        try {
+          pid = Number(await readFile(marker, "utf8"));
+        } catch (error) {
+          if (error.code !== "ENOENT") throw error;
+          await delay(20);
+        }
+      }
+      assert.ok(pid > 0);
+      assert.doesNotThrow(() => process.kill(pid, 0));
+      if (reason === "cancelled") controller.abort();
+      assert.deepEqual(await running, { status: "interrupted", reason });
+      assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+    } finally {
+      controller.abort();
+      await running;
+      await rm(marker, { force: true });
+      await rmdir(directory);
+    }
+  });
+}

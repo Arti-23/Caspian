@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--selection);
+  --color-accent-foreground: var(--foreground);
+  --color-accent-decorative: var(--accent-decorative);
+  --color-accent-subtle: var(--accent-subtle);
+  --color-accent-subtle-foreground: var(--accent-subtle-foreground);
+  --color-secondary: var(--muted);
+  --color-secondary-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-destructive: var(--danger-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-danger: var(--danger);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --font-body: var(--body-font);
+  --font-display: var(--display-font);
+  --radius-control: var(--control-radius);
+  --radius-card: var(--card-radius);
+  --radius-overlay: var(--overlay-radius);
+  --shadow-raised: var(--raised-shadow);
+  --shadow-overlay: var(--overlay-shadow);
+}
+
+@layer components {
+  .theme-heading {
+    font-family: var(--display-font);
+    font-weight: var(--display-weight);
+  }
+
+  .ui-button {
+    border: 1px solid var(--primary);
+    border-radius: var(--control-radius);
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+    font-weight: 600;
+  }
+
+  .ui-button:hover { background-color: var(--primary-hover); }
+  .ui-button:active { background-color: var(--primary-active); }
+
+  .ui-button[data-variant="secondary"] {
+    border-color: var(--input);
+    background-color: var(--muted);
+    color: var(--foreground);
+  }
+
+  .ui-button[data-variant="secondary"]:hover { background-color: var(--selection); }
+  .ui-button[data-variant="secondary"]:active { text-decoration: underline; }
+
+  .ui-button[data-variant="destructive"] {
+    border-color: var(--danger-foreground);
+    background-color: var(--danger-foreground);
+    color: var(--primary-foreground);
+  }
+
+  .ui-button[data-variant="destructive"]:hover { text-decoration: underline; }
+  .ui-button[data-variant="destructive"]:active { text-decoration-thickness: 2px; }
+
+  .ui-button:focus-visible {
+    outline: none;
+    background-color: var(--selection);
+    color: var(--primary);
+  }
+
+  .ui-button[data-variant="secondary"]:focus-visible {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+  }
+
+  .ui-button[data-variant="destructive"]:focus-visible {
+    background-color: var(--card);
+    color: var(--danger-foreground);
+  }
+
+  .ui-button:disabled { cursor: not-allowed; opacity: 0.6; }
+
+  .ui-field {
+    border: 1px solid var(--input);
+    border-radius: var(--control-radius);
+    background-color: var(--card);
+    color: var(--foreground);
+  }
+
+  .ui-field[aria-invalid="true"] { border-color: var(--danger-foreground); }
+
+  .ui-field:focus-visible {
+    outline: none;
+    border-color: var(--foreground);
+  }
+
+  .ui-link {
+    color: var(--primary);
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+  }
+
+  .ui-link:focus-visible { outline: none; text-decoration-thickness: 3px; }
+
+  html:has(.ui-dialog[open]) { overflow: hidden; }
+
+  .ui-dialog::backdrop {
+    background-color: color-mix(in srgb, var(--foreground) 45%, transparent);
+  }
+
+  @media (forced-colors: active) {
+    .ui-button:focus-visible, .ui-field:focus-visible, .ui-link:focus-visible {
+      outline: 2px solid Highlight;
+      outline-offset: 2px;
+    }
+  }
+}

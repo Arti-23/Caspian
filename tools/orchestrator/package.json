@@ -1,0 +1,6 @@
+{
+  "name": "@caspian/orchestrator",
+  "private": true,
+  "type": "module",
+  "description": "Espacio reservado para la automatización local de desarrollo."
+}

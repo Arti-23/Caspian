@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Caspian · Tablero de identidad visual</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #fcf8f4; color: #352924; font: 1rem/1.55 system-ui, sans-serif; }
+    main { max-width: 65rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+    h1, h2, h3, p { margin: 0; }
+    h1, .display { font-family: Georgia, serif; font-weight: 400; line-height: 1.12; }
+    h1 { font-size: clamp(2.4rem, 6vw, 4.5rem); }
+    h2 { font-size: 1.3rem; }
+    .display { font-size: clamp(1.9rem, 4vw, 3rem); }
+    .intro { display: grid; gap: 1.5rem; align-items: center; }
+    .intro p { margin-top: 1rem; max-width: 36ch; }
+    figure { margin: 0; padding: .5rem; background: #fff; border: 1px solid #ddcbc1; border-radius: 1rem; }
+    figure img { display: block; width: 100%; height: auto; }
+    figcaption { padding: 0 .5rem .35rem; color: #66534c; font-size: .875rem; }
+    section { margin-top: 1.5rem; padding: clamp(1rem, 4vw, 2rem); border: 1px solid var(--line, #ddcbc1); border-radius: var(--panel, 1.25rem); }
+    .storefront { background: #fff; }
+    .management {
+      --line: #d7cfc4; --panel: 1rem; --control: .5rem; --action: #244c62;
+      --selection: #ebe2d5; --input: #786c61;
+      background: #f8f7f4; color: #17212d;
+    }
+    section > p { margin-top: .5rem; }
+    .swatches {
+      list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(6.6rem, 1fr));
+      gap: 1rem; padding: 0; margin: 1.5rem 0;
+    }
+    .swatch {
+      display: block; height: 3.5rem; background: var(--swatch);
+      border: 1px solid var(--line, #ddcbc1); border-radius: .5rem; margin-bottom: .45rem;
+    }
+    .swatches strong, .swatches code { display: block; font-size: .875rem; }
+    .sample {
+      padding: clamp(.85rem, 3vw, 1.5rem); border-radius: var(--panel, 1rem);
+      background: var(--selection, #f9e5e3);
+    }
+    .sample p { margin-top: .5rem; }
+    .sample-controls { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+    .action {
+      border: 1px solid var(--action, #884850); padding: .65rem 1rem;
+      border-radius: var(--control, .75rem); background: var(--action, #884850); color: #fff; font-weight: 600;
+    }
+    .field {
+      padding: .65rem 1rem;
+      border: 1px solid var(--input, #987d70); border-radius: var(--control, .75rem); background: #fff;
+    }
+    .action.focus-sample { background: var(--selection, #f9e5e3); color: var(--action, #884850); }
+    .field.focus-sample { border-color: currentColor; }
+    .management .sample { background: #fff; }
+    .selection, .detail { padding: .55rem .75rem; border-radius: .5rem; }
+    .selection { background: var(--selection); }
+    .detail { background: #f2e1d7; color: #754531; border-inline-start: 3px solid #b8795e; }
+    .note { color: #66534c; font-size: .875rem; margin-top: 1rem; }
+    a { color: #884850; text-underline-offset: .16em; }
+    a:focus-visible { outline: none; text-decoration-thickness: 3px; }
+    @media (min-width: 42rem) {
+      .intro { grid-template-columns: 1.2fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="intro">
+      <div>
+        <h1>Caspian</h1>
+        <p>Tablero de identidad visual para una tienda de cartucheras, neceseres y bolsos artesanales.</p>
+      </div>
+      <figure>
+        <img src="../../assets/brand/caspian/logo.png" width="1254" height="1254"
+          alt="Caspian Deco, Handmade Atelier. Máquina de coser marfil rodeada de flores rosadas.">
+        <figcaption>Logo original sobre blanco.</figcaption>
+      </figure>
+    </header>
+
+    <section class="storefront" aria-labelledby="storefront">
+      <h2 id="storefront">Storefront</h2>
+      <ul class="swatches">
+        <li><span class="swatch" style="--swatch: #FCF8F4" aria-hidden="true"></span><strong>Marfil</strong><code>#FCF8F4</code></li>
+        <li><span class="swatch" style="--swatch: #F1E5D9" aria-hidden="true"></span><strong>Lino</strong><code>#F1E5D9</code></li>
+        <li><span class="swatch" style="--swatch: #F9E5E3" aria-hidden="true"></span><strong>Pétalo</strong><code>#F9E5E3</code></li>
+        <li><span class="swatch" style="--swatch: #CB797A" aria-hidden="true"></span><strong>Rosa hilo</strong><code>#CB797A</code></li>
+        <li><span class="swatch" style="--swatch: #B39A79" aria-hidden="true"></span><strong>Bronce</strong><code>#B39A79</code></li>
+        <li><span class="swatch" style="--swatch: #884850" aria-hidden="true"></span><strong>Rosa profundo</strong><code>#884850</code></li>
+        <li><span class="swatch" style="--swatch: #352924" aria-hidden="true"></span><strong>Tinta cálida</strong><code>#352924</code></li>
+      </ul>
+      <div class="sample">
+        <h3 class="display">Neceseres de tela</h3>
+        <p>Confección artesanal con cierre y forro interior.</p>
+        <div class="sample-controls">
+          <span class="action focus-sample">Ver detalles</span>
+          <span class="field">Variante</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="management" aria-labelledby="management">
+      <h2 id="management">Store Management</h2>
+      <ul class="swatches">
+        <li><span class="swatch" style="--swatch: #F8F7F4" aria-hidden="true"></span><strong>Fondo</strong><code>#F8F7F4</code></li>
+        <li><span class="swatch" style="--swatch: #FFFFFF" aria-hidden="true"></span><strong>Superficie</strong><code>#FFFFFF</code></li>
+        <li><span class="swatch" style="--swatch: #EBE2D5" aria-hidden="true"></span><strong>Selección</strong><code>#EBE2D5</code></li>
+        <li><span class="swatch" style="--swatch: #244C62" aria-hidden="true"></span><strong>Acción</strong><code>#244C62</code></li>
+        <li><span class="swatch" style="--swatch: #17212D" aria-hidden="true"></span><strong>Tinta</strong><code>#17212D</code></li>
+        <li><span class="swatch" style="--swatch: #B8795E" aria-hidden="true"></span><strong>Terracota</strong><code>#B8795E</code></li>
+        <li><span class="swatch" style="--swatch: #F2E1D7" aria-hidden="true"></span><strong>Terracota suave</strong><code>#F2E1D7</code></li>
+      </ul>
+      <div class="sample">
+        <h3>Datos del producto</h3>
+        <p class="selection"><span aria-hidden="true">✓</span> Categoría seleccionada: Neceseres</p>
+        <p class="detail">Indicá las medidas en centímetros.</p>
+        <div class="sample-controls">
+          <span class="action">Guardar borrador</span>
+          <span class="field focus-sample">Nombre</span>
+        </div>
+      </div>
+    </section>
+
+    <p class="note">El relleno claro de «Ver detalles» y el borde oscuro de «Nombre» muestran el foco.
+      Para lectura offline este tablero usa Georgia y la fuente del sistema.
+      Consultá los especímenes de <a href="https://fonts.google.com/specimen/Lora">Lora</a>
+      y <a href="https://fonts.google.com/specimen/DM+Sans">DM Sans</a> para revisar las familias elegidas.</p>
+  </main>
+</body>
+</html>

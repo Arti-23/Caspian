@@ -1,0 +1,49 @@
+﻿# Entorno local de ingeniería
+
+## Requisitos
+
+- Windows con PowerShell y Git. Ejecutar los comandos desde la raíz del checkout o del worktree asignado.
+- Node.js 24.x, según `engines.node` de [package.json](../../package.json). El proyecto fija Node.js 24.19.0 y el incidente se verificó con esa versión.
+- Corepack disponible en `PATH`. Se verificó con Corepack 0.35.0. Usar `corepack.cmd pnpm` desde PowerShell para que Corepack seleccione `pnpm@11.1.2` a partir de `packageManager` en el manifiesto raíz. Esa invocación funciona sin habilitar el shim global `pnpm`.
+- Codex CLI autenticado con ChatGPT para el orquestador, según [AUTONOMY.md](../AUTONOMY.md).
+
+```powershell
+node --version
+corepack.cmd --version
+corepack.cmd pnpm --version
+```
+
+## Permisos de Codex en Windows
+
+La sesión de instalación necesita escritura en el worktree asignado, acceso de escritura a las cachés de Corepack y pnpm que utilice, y salida HTTPS a `registry.npmjs.org` para resolver o descargar paquetes que falten. Preparar las cachés en rutas permitidas por el perfil efectivo.
+
+Tras el incidente, la configuración local verificada usó el sandbox nativo `unelevated` y un perfil administrado con permisos equivalentes a `workspace-write` y salida de red habilitada. En una instalación de Codex CLI que use la configuración clásica, estas son las claves correspondientes en el `config.toml` local de Codex. Si el cliente usa un perfil administrado, aplicar los permisos equivalentes mediante ese perfil. Los cambios de permisos requieren aprobación humana según [AUTONOMY.md](../AUTONOMY.md). [Referencia de configuración de Codex](https://learn.chatgpt.com/docs/config-file/config-reference)
+
+```toml
+sandbox_mode = "workspace-write"
+
+[sandbox_workspace_write]
+network_access = true
+
+[windows]
+sandbox = "unelevated"
+```
+
+## Incidente del 2 de diciembre de 2026
+
+El [registro de arranque local](../BOOTSTRAP-LOCAL.md) recoge un `connect EACCES` al descargar pnpm desde el registro npm, incluso con una caché temporal escribible. En este equipo, la consulta al registro volvió a funcionar después de cambiar el sandbox de Windows de `elevated` a `unelevated`. Se verificó la instalación con la dependencia ya declarada y con la caché existente.
+
+```powershell
+corepack.cmd pnpm view '@radix-ui/react-dialog@1.3.1' version
+pnpm --filter '@caspian/web' add -E '@radix-ui/react-dialog@1.3.1'
+corepack.cmd pnpm --filter '@caspian/web' list '@radix-ui/react-dialog' --depth 0
+corepack.cmd pnpm install --offline --frozen-lockfile
+```
+
+La consulta devolvió `1.3.1`. La instalación y la comprobación congelada sin red finalizaron con código 0. La lista de dependencias confirmó `@radix-ui/react-dialog@1.3.1` en `@caspian/web`. También pasaron lint, typecheck, las cinco pruebas unitarias y el build. Quedó pendiente verificar el diff porque Git no reconoció el directorio de esta sesión como un repositorio.
+
+## Uso por el orquestador
+
+Al preparar un worktree, comprobar las versiones y ejecutar `corepack.cmd pnpm install --frozen-lockfile` desde la raíz. Usar `--offline` cuando la caché contenga todas las dependencias. Reservar `pnpm add` para cambios de dependencias previstos en la tarea.
+
+Si falla el acceso al registro, ejecutar primero la consulta `pnpm view` desde la misma sesión con la configuración efectiva. Registrar el comando, el código de salida y el error. Si el perfil bloquea la red o la escritura en caché, informar el bloqueo y seguir el flujo de aprobación de [AUTONOMY.md](../AUTONOMY.md).

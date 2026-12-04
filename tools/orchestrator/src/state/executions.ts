@@ -114,6 +114,9 @@ export function openExecutionStore(path: string) {
       attempt_id TEXT PRIMARY KEY NOT NULL REFERENCES attempt(id),
       ready INTEGER
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS attempt_launch (
+      attempt_id TEXT PRIMARY KEY REFERENCES attempt(id)
+    );
     CREATE TABLE IF NOT EXISTS usage (
       attempt_id TEXT NOT NULL REFERENCES attempt(id),
       event_id TEXT NOT NULL,
@@ -283,6 +286,18 @@ export function openExecutionStore(path: string) {
     `).run(id, owner, now, now).changes === 1;
   }
 
+  function claimLaunch(id: string, owner: string, now: number, requiredUntil: number): boolean {
+    duration(now, requiredUntil);
+    return database.prepare(`
+      INSERT INTO attempt_launch (attempt_id)
+      SELECT id FROM attempt
+      WHERE id = ? AND owner = ? AND status = 'running' AND started <= ?
+        AND expires > ? AND ended IS NULL AND error IS NULL
+        AND NOT EXISTS (SELECT 1 FROM attempt_setup WHERE attempt_id = attempt.id AND ready IS NULL)
+      ON CONFLICT (attempt_id) DO NOTHING
+    `).run(id, owner, now, requiredUntil).changes === 1;
+  }
+
   // undefined means integration is unverified. null means the candidate is verified absent.
   function reconcileStopped(id: string, now: number, confirmation: string, verifiedIntegratedSha?: string | null): boolean {
     timestamp(now);
@@ -325,5 +340,5 @@ export function openExecutionStore(path: string) {
     return { attempts, usage };
   }
 
-  return { getAttempt, latestAttempts, attemptPaths, acquire, renew, markWorktreeReady, advance, finish, expired, claimTimeoutDiagnostic, markStopUnverified, reconcileStopped, recordUsage, report, close: () => database.close() };
+  return { getAttempt, latestAttempts, attemptPaths, acquire, renew, markWorktreeReady, advance, finish, expired, claimLaunch, claimTimeoutDiagnostic, markStopUnverified, reconcileStopped, recordUsage, report, close: () => database.close() };
 }

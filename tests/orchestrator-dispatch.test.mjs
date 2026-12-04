@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { createGithubBacklog } from "../tools/orchestrator/src/adapters/github-backlog.ts";
 import { createGitWorktrees } from "../tools/orchestrator/src/adapters/git-worktrees.ts";
 import { dispatchReady } from "../tools/orchestrator/src/scheduler/dispatch.ts";
+import { dispatchAndExecute } from "../tools/orchestrator/src/scheduler/execute.ts";
 import { openExecutionStore } from "../tools/orchestrator/src/state/executions.ts";
 
 function issue(number, depends, rank = 0, state = "open", stateReason = null) {
@@ -86,6 +87,33 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
       scope(10, ["packages/other"], boot),
     ]);
     const legacyIntegrations = new Map([[1, { backlogId: "BOOT-01", sha: worktrees.developSha() }]]);
+    const executionStore = openExecutionStore(":memory:");
+    try {
+      const modes = [];
+      const result = await dispatchAndExecute({
+        backlog, worktrees: { ...worktrees, refreshDevelop: worktrees.developSha },
+        store: executionStore, scopes: new Map([[4, scopes.get(4)]]),
+        owner: "coordinator", clock: () => 1, leaseMs: 30_000, executable: "synthetic",
+        timeoutMs: 1000, diagnosticTimeoutMs: 1000, allowWorkers: () => true,
+        promptFor: () => "Implementación sintética",
+        run: async ({ args }) => {
+          const mode = args[args.indexOf("--sandbox") + 1];
+          modes.push(mode);
+          return mode === "workspace-write"
+            ? { status: "interrupted", reason: "terminated" }
+            : { status: "exited", exitCode: 0, turn: { status: "unmeasured" } };
+        },
+      });
+      const [{ attempt }] = result.assignments;
+      assert.deepEqual(modes, ["workspace-write", "read-only"]);
+      assert.equal(executionStore.getAttempt(attempt.id).status, "blocked");
+      assert.deepEqual(result.outcomes, [{
+        status: "fulfilled", value: { issue: 4, status: "terminated", recorded: true },
+      }]);
+      worktrees.removeUnused(attempt.worktree, 4, attempt.id);
+    } finally {
+      executionStore.close();
+    }
     const dispatch = (now, adapter = worktrees, state = store, leaseMs = 100) => dispatchReady({
       backlog, worktrees: { ...adapter, refreshDevelop: worktrees.developSha }, store: state, scopes,
       owner: "coordinator-1", clock: typeof now === "function" ? now : () => now, leaseMs, legacyIntegrations,

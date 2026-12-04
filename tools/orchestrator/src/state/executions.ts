@@ -1,3 +1,5 @@
+import { realpathSync, statSync } from "node:fs";
+import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { CodexTurn } from "../adapters/codex-events.ts";
 import { maxAttempts, maxConcurrent } from "../scheduler/select.ts";
@@ -31,15 +33,17 @@ type Attempt = {
   headSha: string | null;
   review: string | null;
   checks: string | null;
+  checksOutcome: "passed" | "failed" | null;
   error: string | null;
 };
 
-type Evidence = Partial<Pick<Attempt, "headSha" | "review" | "checks" | "error">>;
+type Evidence = Partial<Pick<Attempt, "headSha" | "review" | "error">>;
+type CheckEvidence = { checks?: { outcome: "passed" | "failed"; detail: string } };
 type Acquisition = { kind: "acquired" | "existing"; attempt: Attempt } | { kind: "busy" | "exhausted" | "settled" };
 
 const readAttempt = `
   SELECT id, issue_id AS issueId, owner, worktree, base_sha AS baseSha, ordinal AS number,
-    status, started, expires, ended, head_sha AS headSha, review, checks, error
+    status, started, expires, ended, head_sha AS headSha, review, checks, checks_outcome AS checksOutcome, error
   FROM attempt`;
 
 function timestamp(value: number): void {
@@ -50,6 +54,17 @@ function duration(now: number, expires: number): void {
   timestamp(now);
   timestamp(expires);
   if (expires <= now) throw new RangeError("Lease expiration must be after the current time");
+}
+
+function canonicalWorktree(location: string, allowMissing: boolean): string {
+  let path = resolve(location);
+  try {
+    path = realpathSync.native(path);
+    if (!statSync(path).isDirectory()) throw new TypeError("A lease requires a worktree directory");
+  } catch (error) {
+    if (!allowMissing || (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  return process.platform === "win32" ? path.toLowerCase() : path;
 }
 
 // The coordinator supplies sanitized evidence and performs process and Git checks before recording them.
@@ -71,6 +86,7 @@ export function openExecutionStore(path: string) {
       head_sha TEXT,
       review TEXT,
       checks TEXT,
+      checks_outcome TEXT CHECK (checks_outcome IN ('passed', 'failed')),
       error TEXT,
       UNIQUE (issue_id, ordinal),
       CHECK ((ended IS NULL) = (status IN ('running', 'reviewing', 'checks')))
@@ -110,10 +126,11 @@ export function openExecutionStore(path: string) {
     database.exec("BEGIN IMMEDIATE");
     try {
       const existing = getAttempt(lease.id);
+      const worktree = canonicalWorktree(lease.worktree, existing !== undefined);
       let result: Acquisition;
       if (existing) {
         if (existing.issueId !== lease.issueId || existing.owner !== lease.owner ||
-          existing.worktree !== lease.worktree || existing.baseSha !== lease.baseSha) {
+          existing.worktree !== worktree || existing.baseSha !== lease.baseSha) {
           throw new Error("Attempt ID was already used for a different lease");
         }
         result = { kind: "existing", attempt: existing };
@@ -123,7 +140,7 @@ export function openExecutionStore(path: string) {
         const capacity = database.prepare(`
           SELECT COUNT(*) AS active, COUNT(CASE WHEN worktree = ? THEN 1 END) AS occupied
           FROM attempt WHERE ended IS NULL
-        `).get(lease.worktree);
+        `).get(worktree);
         if (latest?.ended === null || capacity?.occupied !== 0 || Number(capacity.active) >= maxConcurrent) {
           // Expiry is not proof that a prior process has stopped.
           result = { kind: "busy" };
@@ -135,7 +152,7 @@ export function openExecutionStore(path: string) {
           database.prepare(`
             INSERT INTO attempt (id, issue_id, owner, worktree, base_sha, ordinal, status, started, expires)
             VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?)
-          `).run(lease.id, lease.issueId, lease.owner, lease.worktree, lease.baseSha, (latest?.number ?? 0) + 1, lease.now, lease.expires);
+          `).run(lease.id, lease.issueId, lease.owner, worktree, lease.baseSha, (latest?.number ?? 0) + 1, lease.now, lease.expires);
           const attempt = getAttempt(lease.id);
           if (!attempt) throw new Error("Attempt is missing after insertion");
           result = { kind: "acquired", attempt };
@@ -157,17 +174,19 @@ export function openExecutionStore(path: string) {
     `).run(expires, id, owner, now, now, expires).changes === 1;
   }
 
-  function advance(id: string, owner: string, now: number, phase: Exclude<Phase, "running">, evidence: Evidence = {}): boolean {
+  function advance(id: string, owner: string, now: number, phase: Exclude<Phase, "running">, evidence: Evidence & CheckEvidence = {}): boolean {
     timestamp(now);
     const head = evidence.headSha ?? null;
+    if (evidence.checks && (phase !== "checks" || !head || !evidence.checks.detail.trim())) return false;
     return database.prepare(`
       UPDATE attempt SET status = ?, head_sha = COALESCE(?, head_sha),
-        review = COALESCE(?, review), checks = COALESCE(?, checks)
+        review = COALESCE(?, review), checks = COALESCE(?, checks),
+        checks_outcome = COALESCE(?, checks_outcome)
       WHERE id = ? AND owner = ? AND started <= ? AND expires > ? AND ended IS NULL
         AND (status IN ('running', ?) OR (status = 'reviewing' AND ? = 'checks'))
         AND (head_sha IS NULL OR ? IS NULL OR head_sha = ?)
         AND (? <> 'checks' OR COALESCE(?, head_sha) IS NOT NULL)
-    `).run(phase, head, evidence.review ?? null, evidence.checks ?? null,
+    `).run(phase, head, evidence.review ?? null, evidence.checks?.detail ?? null, evidence.checks?.outcome ?? null,
       id, owner, now, now, phase, phase, head, head, phase, head).changes === 1;
   }
 
@@ -176,11 +195,11 @@ export function openExecutionStore(path: string) {
     const head = evidence.headSha ?? null;
     return database.prepare(`
       UPDATE attempt SET status = ?, ended = ?, head_sha = COALESCE(?, head_sha),
-        review = COALESCE(?, review), checks = COALESCE(?, checks), error = ?
+        review = COALESCE(?, review), error = ?
       WHERE id = ? AND owner = ? AND started <= ? AND expires > ? AND ended IS NULL
         AND (head_sha IS NULL OR ? IS NULL OR head_sha = ?)
-        AND (? <> 'merged' OR (status = 'checks' AND head_sha = ? AND checks IS NOT NULL))
-    `).run(status, now, head, evidence.review ?? null, evidence.checks ?? null, evidence.error ?? null,
+        AND (? <> 'merged' OR (status = 'checks' AND head_sha = ? AND checks_outcome = 'passed'))
+    `).run(status, now, head, evidence.review ?? null, evidence.error ?? null,
       id, owner, now, now, head, head, status, head).changes === 1;
   }
 
@@ -197,10 +216,10 @@ export function openExecutionStore(path: string) {
     return database.prepare(`
       UPDATE attempt SET
         status = CASE WHEN ? IS NULL THEN 'interrupted'
-          WHEN status = 'checks' AND checks IS NOT NULL THEN 'merged' ELSE 'blocked' END,
+          WHEN status = 'checks' AND checks_outcome = 'passed' THEN 'merged' ELSE 'blocked' END,
         ended = ?,
         error = CASE WHEN ? IS NULL THEN ?
-          WHEN status = 'checks' AND checks IS NOT NULL THEN NULL
+          WHEN status = 'checks' AND checks_outcome = 'passed' THEN NULL
           ELSE 'Integration verified with incomplete check evidence' END
       WHERE id = ? AND ended IS NULL AND expires <= ?
         AND (? IS NULL OR head_sha = ?)

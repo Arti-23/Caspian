@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, rmdir, writeFile } from "node:fs/promises";
-import { release, tmpdir } from "node:os";
+import { homedir, release, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -8,6 +8,7 @@ import { runCodexProcess } from "../tools/orchestrator/src/adapters/codex-proces
 
 const wsl = process.platform === "linux" && release().toLowerCase().includes("microsoft");
 const supportsProcessTree = process.platform === "win32" || wsl;
+const probeRoot = wsl ? process.cwd() : tmpdir();
 const descendantProgram = [
   'const { existsSync, writeFileSync } = require("node:fs")',
   'const marker = process.argv[1]',
@@ -37,7 +38,7 @@ function invocation(program, overrides = {}) {
 }
 
 test("cierra el árbol aunque el proceso principal salga primero", { skip: !supportsProcessTree }, async () => {
-  const directory = await mkdtemp(join(tmpdir(), "caspian-orphan-"));
+  const directory = await mkdtemp(join(probeRoot, "caspian-orphan-"));
   const marker = join(directory, "pid");
   const program = [
     'const { existsSync } = require("node:fs")',
@@ -103,6 +104,20 @@ test("WSL oculta el gestor de usuario y los discos de Windows al agente", { skip
   assert.deepEqual(result, { status: "exited", exitCode: 0, turn: { status: "unmeasured" } });
 });
 
+test("WSL mantiene en solo lectura los archivos fuera del checkout", { skip: !wsl }, async () => {
+  const directory = await mkdtemp(join(homedir(), "caspian-readonly-"));
+  const marker = join(directory, "config");
+  try {
+    await writeFile(marker, "original");
+    const program = 'require("node:fs").writeFileSync(process.argv[1], "changed")';
+    const result = await runCodexProcess(invocation(program, { args: ["-e", program, marker] }), { dryRun: false });
+    assert.deepEqual(result, { status: "exited", exitCode: 1, turn: { status: "failed" } });
+    assert.equal(await readFile(marker, "utf8"), "original");
+  } finally {
+    await removeProbe(directory, marker);
+  }
+});
+
 test("el entorno del agente excluye credenciales del coordinador", { skip: !supportsProcessTree }, async () => {
   const prior = process.env.CASPIAN_COORDINATOR_CREDENTIAL_PROBE;
   process.env.CASPIAN_COORDINATOR_CREDENTIAL_PROBE = "synthetic";
@@ -135,7 +150,7 @@ test("requiere un mecanismo soportado de contención para ejecutar agentes", { s
 
 for (const reason of ["cancelled", "terminated"]) {
   test(`termina también el proceso descendiente al devolver ${reason}`, { skip: !supportsProcessTree }, async () => {
-    const directory = await mkdtemp(join(tmpdir(), "caspian-cancel-"));
+    const directory = await mkdtemp(join(probeRoot, "caspian-cancel-"));
     const marker = join(directory, "pid");
     const controller = new AbortController();
     const program = 'require("node:child_process").spawn(process.execPath, ["-e", process.argv[1], process.argv[2]], { stdio: "ignore", detached: process.platform === "linux" }); setTimeout(() => {}, 6000)';

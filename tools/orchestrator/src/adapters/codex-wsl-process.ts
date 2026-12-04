@@ -66,19 +66,28 @@ async function emptyScope(unit: string): Promise<boolean> {
 export function runWslCodexProcess(invocation: CodexInvocation): Promise<ProcessResult> {
   if (!windowsInteropDisabled()) return Promise.resolve({ status: "interrupted", reason: "process-error" });
   let dnsPath: string;
+  let checkout: string;
+  let stateDirectory: string | undefined;
+  const home = homedir();
   try {
     dnsPath = realpathSync("/etc/resolv.conf");
+    checkout = realpathSync(invocation.cwd);
+    if (process.env.CODEX_HOME) stateDirectory = realpathSync(process.env.CODEX_HOME);
   } catch {
+    return Promise.resolve({ status: "interrupted", reason: "process-error" });
+  }
+  const stateRoot = join(home, ".local/state/caspian-codex");
+  if (!checkout.startsWith(home + "/") ||
+    (stateDirectory && stateDirectory !== stateRoot && !stateDirectory.startsWith(stateRoot + "/"))) {
     return Promise.resolve({ status: "interrupted", reason: "process-error" });
   }
   const id = randomUUID();
   const unit = `caspian-codex-${id}.scope`;
-  const home = homedir();
   const environment = [
     `HOME=${home}`,
     `PATH=${join(home, ".local/bin")}:/usr/local/bin:/usr/bin:/bin`,
   ];
-  if (process.env.CODEX_HOME) environment.push(`CODEX_HOME=${process.env.CODEX_HOME}`);
+  if (stateDirectory) environment.push(`CODEX_HOME=${stateDirectory}`);
 
   return new Promise((resolve) => {
     // systemd-run --scope enters the scope and execs in the same PID.
@@ -92,14 +101,17 @@ export function runWslCodexProcess(invocation: CodexInvocation): Promise<Process
       `--property=RuntimeMaxSec=${invocation.timeoutMs + 1000}ms`,
       "--",
       "/usr/bin/env", "-i", ...environment, "/usr/bin/bwrap",
-      "--bind", "/", "/",
+      "--ro-bind", "/", "/",
+      "--bind", checkout, checkout,
+      ...(stateDirectory ? ["--bind", stateDirectory, stateDirectory] : []),
+      "--tmpfs", "/tmp",
       "--tmpfs", "/run",
       "--tmpfs", "/mnt",
       "--tmpfs", "/sys/fs/cgroup",
       "--ro-bind", "/etc/resolv.conf", dnsPath,
       "--unshare-pid", "--proc", "/proc", "--dev", "/dev",
       "--", process.execPath, "-e", launchWorker, "--", invocation.executable, ...invocation.args,
-    ], { cwd: invocation.cwd, stdio: ["ignore", "pipe", "ignore", "pipe"] });
+    ], { cwd: checkout, stdio: ["ignore", "pipe", "ignore", "pipe"] });
     // The supervisor reports status on fd 3. The worker receives only fds 0, 1 and 2.
     const control = child.stdio[3];
 

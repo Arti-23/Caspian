@@ -240,4 +240,37 @@ begin
 end;
 $$;
 
+set constraints all deferred;
+select public.save_catalog_product(null, null, 'bolsa-prueba', 'Bolsa de prueba', 'Oferta sintética', true, true,
+  array['10000000-0000-4000-8000-000000000001'::uuid],
+  '[{"name":"Estándar","attributes":{},"price_cents":500000,"available":false}]');
+set constraints all immediate;
+
+set local role anon;
+do $$
+declare
+  first_slug text;
+begin
+  if not exists (select 1 from public.catalog_page('LIENZO', 'cartucheras', true)
+      where slug = 'cartuchera-lienzo' and price_cents = 1250000 and available)
+    or exists (select 1 from public.catalog_page('neceser-de-muestra'))
+    or exists (select 1 from public.catalog_page('', 'coleccion-en-preparacion'))
+    or exists (select 1 from public.catalog_page('oferta', '', true))
+    or not exists (select 1 from public.catalog_page('oferta') where slug = 'bolsa-prueba' and not available) then
+    raise exception 'Unexpected storefront search, filters or publication visibility';
+  end if;
+  select slug into first_slug from public.catalog_page('', '', false, 'price-low') limit 1;
+  if first_slug is distinct from 'prueba-cms' then
+    raise exception 'Ascending price sorting failed';
+  end if;
+  select slug into first_slug from public.catalog_page('', '', false, 'price-high') limit 1;
+  if first_slug is distinct from 'cartuchera-lienzo' then
+    raise exception 'Descending price sorting failed';
+  end if;
+  if exists (select 1 from public.catalog_page('', '', false, 'name', 2)) then
+    raise exception 'Unexpected second page of the synthetic catalog';
+  end if;
+end;
+$$;
+
 rollback;

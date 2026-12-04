@@ -5,7 +5,7 @@ type Worktrees = ReturnType<typeof createGitWorktrees>;
 type Store = ReturnType<typeof openExecutionStore>;
 type Candidate = { repository: string; issue: string; base: string; sha: string };
 type Approval = Candidate & { reference: string };
-type Review = Approval & { verdict: "pass" | "changes-required"; independent: boolean };
+export type Review = Approval & { verdict: "pass" | "changes-required"; independent: boolean };
 
 type Options = {
   store: Store;

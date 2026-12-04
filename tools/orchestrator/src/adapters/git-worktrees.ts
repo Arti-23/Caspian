@@ -173,6 +173,14 @@ export function createGitWorktrees(options: WorktreeOptions) {
     }
   }
 
+  function cleanReviewHead(issue: number, worktree: string, base: string): string {
+    const location = resume(issue, worktree, base);
+    if (git(["-C", location, "status", "--porcelain", "--untracked-files=all"])) {
+      throw new Error("Review requires a clean candidate worktree");
+    }
+    return git(["--no-replace-objects", "-C", location, "rev-parse", "--verify", "HEAD"]);
+  }
+
   function removeUnused(path: string, issue: number, id: string): void {
     const expected = plannedPath(issue, id);
     const actual = realpathSync.native(path);
@@ -183,5 +191,5 @@ export function createGitWorktrees(options: WorktreeOptions) {
     git(["worktree", "remove", actual]);
   }
 
-  return { repository: options.repository.toLowerCase(), developSha, refreshDevelop, containsIntegratedCommit, plannedPath, create, resume, scopedProgress, removeUnused, publisher };
+  return { repository: options.repository.toLowerCase(), developSha, refreshDevelop, containsIntegratedCommit, plannedPath, create, resume, scopedProgress, cleanReviewHead, removeUnused, publisher };
 }

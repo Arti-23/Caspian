@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createGithubBacklog } from "../tools/orchestrator/src/adapters/github-backlog.ts";
 import { finalizePublishedAttempt, publishCheckedAttempt } from "../tools/orchestrator/src/scheduler/publish.ts";
 import { openExecutionStore } from "../tools/orchestrator/src/state/executions.ts";
 
@@ -87,4 +88,27 @@ test("la publicación protegida exige el SHA aprobado, la base vigente, la revis
   } finally {
     store.close();
   }
+});
+
+test("Backlog cierra únicamente el issue autorizado y repetir el cierre es inocuo", async () => {
+  const repository = "Arti-23/caspian-automation-sandbox";
+  const methods = [];
+  let state = "open";
+  const backlog = createGithubBacklog({
+    repository, installationToken: async () => "synthetic",
+    request: async (url, options) => {
+      assert.equal(url, "https://api.github.com/repos/" + repository + "/issues/8");
+      methods.push(options.method ?? "GET");
+      if (options.method === "PATCH") {
+        assert.deepEqual(JSON.parse(options.body), { state: "closed", state_reason: "completed" });
+        state = "closed";
+      }
+      return Response.json({ number: 8, state, state_reason: state === "closed" ? "completed" : null });
+    },
+  });
+  const sha = "a".repeat(40);
+  await assert.rejects(backlog.closeCompleted("Other/Repo", "8", sha), /authorized/u);
+  await backlog.closeCompleted(repository, "8", sha);
+  await backlog.closeCompleted(repository, "8", sha);
+  assert.deepEqual(methods, ["GET", "PATCH", "GET"]);
 });

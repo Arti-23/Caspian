@@ -51,5 +51,32 @@ export function createGithubBacklog(options: BacklogOptions) {
     throw new Error("GitHub Backlog pagination limit reached without a complete snapshot");
   }
 
-  return { repository: options.repository.toLowerCase(), list };
+  async function closeCompleted(repository: string, issue: string, sha: string): Promise<void> {
+    if (repository.toLowerCase() !== options.repository.toLowerCase() || !/^[1-9][0-9]*$/u.test(issue) ||
+      !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(sha)) {
+      throw new TypeError("Backlog closure requires its authorized repository, issue and integrated SHA");
+    }
+    const token = await options.installationToken();
+    if (!token) throw new Error("GitHub Backlog installation token is unavailable");
+    const url = endpoint + "/" + issue;
+    const headers = { authorization: "Bearer " + token, accept: "application/vnd.github+json" };
+    const current = await request(url, { headers, redirect: "error", signal: AbortSignal.timeout(15_000) });
+    if (!current.ok) throw new Error("GitHub Backlog lookup failed (HTTP " + current.status + ")");
+    const record = await current.json();
+    if (record.number !== Number(issue) || "pull_request" in record) throw new Error("Unexpected GitHub issue");
+    if (record.state === "closed" && record.state_reason === "completed") return;
+    if (record.state !== "open") throw new Error("Only open issues can be closed as completed");
+    const closed = await request(url, {
+      method: "PATCH", headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ state: "closed", state_reason: "completed" }),
+      redirect: "error", signal: AbortSignal.timeout(15_000),
+    });
+    if (!closed.ok) throw new Error("GitHub Backlog closure failed (HTTP " + closed.status + ")");
+    const updated = await closed.json();
+    if (updated.number !== Number(issue) || updated.state !== "closed" || updated.state_reason !== "completed") {
+      throw new Error("GitHub did not confirm issue closure");
+    }
+  }
+
+  return { repository: options.repository.toLowerCase(), list, closeCompleted };
 }

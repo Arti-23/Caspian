@@ -100,8 +100,14 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
     let pilot = openExecutionStore(pilotPath);
     try {
       const launched = [];
+      let pauseDuringList = false;
       const cycle = () => runSandboxPilotCycle({
-        backlog, worktrees: { ...worktrees, refreshDevelop: worktrees.developSha }, store: pilot,
+        backlog: { ...backlog, list: async () => {
+          const issues = await backlog.list();
+          if (pauseDuringList) pilot.setPilotMode("paused");
+          return issues;
+        } },
+        worktrees: { ...worktrees, refreshDevelop: worktrees.developSha }, store: pilot,
         scopes: new Map([[2, { ...scopes.get(2), paths: ["docs/design"] }], [4, scopes.get(4)]]), legacyIntegrations,
         owner: "pilot", leaseMs: 30_000, executable: "synthetic", timeoutMs: 1000, diagnosticTimeoutMs: 1000,
         allowWorkers: () => true, promptFor: String, deliveryFor: () => { throw new Error("No candidate to publish"); },
@@ -116,6 +122,11 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
       });
       assert.equal((await cycle()).mode, "paused");
       assert.deepEqual(launched, []);
+      pauseDuringList = true;
+      pilot.setPilotMode("ready");
+      assert.equal((await cycle()).mode, "paused");
+      assert.deepEqual(pilot.latestAttempts(), []);
+      pauseDuringList = false;
       pilot.setPilotMode("ready");
       assert.equal((await cycle()).mode, "paused");
       pilot.close();

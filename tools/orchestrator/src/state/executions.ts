@@ -353,7 +353,7 @@ export function openExecutionStore(path: string) {
     `).run(id, owner, now, requiredUntil, headSha).changes === 1;
   }
 
-  function finishUnlaunched(id: string, owner: string, now: number, status: "paused" | "blocked", error: string): boolean {
+  function finishUnlaunched(id: string, owner: string, now: number, status: "interrupted" | "blocked", error: string): boolean {
     timestamp(now);
     return database.prepare(`
       UPDATE attempt SET status = ?, ended = ?, error = ?

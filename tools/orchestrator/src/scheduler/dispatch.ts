@@ -21,6 +21,7 @@ type DispatchOptions = {
   owner: string;
   clock?: () => number;
   leaseMs: number;
+  allowAssignments?: () => boolean;
 };
 
 type Assignment = {
@@ -137,9 +138,11 @@ export async function dispatchReady(options: DispatchOptions): Promise<DispatchR
 
   const selected = selectIssues(issues);
   const output: DispatchResult = { assignments: [], failures: [] };
-  if (!selected.length) return output;
+  const allowed = () => options.allowAssignments?.() ?? true;
+  if (!selected.length || !allowed()) return output;
   base ??= options.worktrees.refreshDevelop();
   for (const issueId of selected) {
+    if (!allowed()) break;
     const issue = Number(issueId);
     const scope = options.scopes.get(issue)!;
     const id = randomUUID();
@@ -160,6 +163,7 @@ export async function dispatchReady(options: DispatchOptions): Promise<DispatchR
       }
     }
     let result: ReturnType<Store["acquire"]> | undefined;
+    if (!allowed()) break;
     try {
       const now = clock();
       result = options.store.acquire({

@@ -16,8 +16,10 @@ test("la publicación protegida exige el SHA aprobado, la base vigente, la revis
     let tokenRequests = 0;
     let clock = 3;
     let expireDuringToken = false;
+    let pauseDuringToken = false;
     const options = {
       store, attemptId: id, owner, clock: () => clock,
+      allowDelivery: () => store.pilotMode() === "ready",
       worktrees: {
         repository,
         publisher: (token, validate, stillAuthorized) => ({
@@ -32,6 +34,7 @@ test("la publicación protegida exige el SHA aprobado, la base vigente, la revis
       installationToken: async () => {
         tokenRequests += 1;
         if (expireDuringToken) clock = 100;
+        if (pauseDuringToken) store.setPilotMode("paused");
         return "synthetic";
       },
       classify: async () => "protected",
@@ -45,6 +48,7 @@ test("la publicación protegida exige el SHA aprobado, la base vigente, la revis
       now: 1, expires: 100, paths: ["tools"],
     });
     assert.equal(lease.kind, "acquired");
+    store.setPilotMode("ready");
     const check = (outcome, review) => store.advance(id, owner, 2, "checks", {
       headSha: sha, checks: { outcome, detail: "synthetic checks" }, review,
     });
@@ -69,6 +73,10 @@ test("la publicación protegida exige el SHA aprobado, la base vigente, la revis
     expireDuringToken = true;
     await assert.rejects(publishCheckedAttempt(options), /authorization expired/u);
     clock = 3;
+    expireDuringToken = false;
+    pauseDuringToken = true;
+    await assert.rejects(publishCheckedAttempt(options), /authorization expired/u);
+    store.setPilotMode("ready");
     assert.equal(store.getAttempt(id).status, "checks");
     let remoteChecks = "pending";
     let remoteHead = base;

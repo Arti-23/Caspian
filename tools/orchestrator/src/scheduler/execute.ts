@@ -27,11 +27,11 @@ export async function dispatchAndExecute(options: ExecutionOptions) {
     throw new RangeError("The lease must cover the worker, diagnostic and process cleanup");
   }
   if (!allowed()) return { assignments: [], failures: [], outcomes: [] };
-  const batch = await dispatchReady(options);
+  const batch = await dispatchReady({ ...options, allowAssignments: allowed });
   const outcomes = await Promise.allSettled(batch.assignments.map(async ({ issue, attempt, priorDiagnostic }) => {
     if (!allowed()) {
-      const recorded = store.finishUnlaunched(attempt.id, owner, now(), "paused", "Launch paused by coordinator");
-      return { issue, status: "paused" as const, recorded };
+      const recorded = store.finishUnlaunched(attempt.id, owner, now(), "interrupted", "Launch deferred by coordinator");
+      return { issue, status: "deferred" as const, recorded };
     }
     let prompt: string;
     try {
@@ -47,6 +47,10 @@ export async function dispatchAndExecute(options: ExecutionOptions) {
     const scope = store.attemptPaths(attempt.id);
     const progress = () => options.worktrees.scopedProgress(issue, attempt.worktree, attempt.baseSha, scope);
     const initialProgress = progress();
+    if (!allowed()) {
+      const recorded = store.finishUnlaunched(attempt.id, owner, now(), "interrupted", "Launch deferred by coordinator");
+      return { issue, status: "deferred" as const, recorded };
+    }
     const started = now();
     if (!store.claimLaunch(attempt.id, owner, started, started + requiredMs)) {
       const recorded = store.finishUnlaunched(attempt.id, owner, started, "blocked", "Worker launch was not claimed");

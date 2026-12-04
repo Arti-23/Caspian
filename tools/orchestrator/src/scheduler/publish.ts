@@ -18,6 +18,7 @@ type Options = {
   humanApproval?: Approval;
   independentReview?: Review;
   signal?: AbortSignal;
+  allowDelivery?: () => boolean;
   clock?: () => number;
 };
 
@@ -31,7 +32,8 @@ export async function publishCheckedAttempt(options: Options): Promise<string> {
   };
   const eligible = () => {
     const latest = store.getAttempt(attemptId);
-    return !options.signal?.aborted && latest?.owner === owner && latest.status === "checks" && latest.ended === null &&
+    return !options.signal?.aborted && (options.allowDelivery?.() ?? true) &&
+      latest?.owner === owner && latest.status === "checks" && latest.ended === null &&
       latest.expires > now() && latest.setupPending === 0 && latest.baseSha === candidate.base &&
       latest.headSha === candidate.sha && latest.checksOutcome === "passed" && Boolean(latest.checks?.trim());
   };
@@ -56,7 +58,7 @@ export async function publishCheckedAttempt(options: Options): Promise<string> {
   return candidate.sha;
 }
 
-type FinalizeOptions = Pick<Options, "store" | "worktrees" | "attemptId" | "owner" | "clock"> & {
+type FinalizeOptions = Pick<Options, "store" | "worktrees" | "attemptId" | "owner" | "clock" | "signal" | "allowDelivery"> & {
   remoteChecks: (repository: string, sha: string) => Promise<"passed" | "pending" | "failed">;
   // The Backlog adapter must treat closing an already-completed issue as a no-op.
   closeIssue: (repository: string, issue: string, sha: string) => Promise<void>;
@@ -64,12 +66,14 @@ type FinalizeOptions = Pick<Options, "store" | "worktrees" | "attemptId" | "owne
 
 export async function finalizePublishedAttempt(options: FinalizeOptions): Promise<boolean> {
   const { store, worktrees, attemptId, owner } = options;
+  const allowed = () => !options.signal?.aborted && (options.allowDelivery?.() ?? true);
+  if (!allowed()) return false;
   const attempt = store.getAttempt(attemptId);
   if (!attempt?.headSha || attempt.owner !== owner || attempt.checksOutcome !== "passed" ||
     (attempt.status !== "checks" && attempt.status !== "merged")) return false;
   const sha = attempt.headSha;
   const checks = await options.remoteChecks(worktrees.repository, sha);
-  if (checks === "pending" || !worktrees.containsIntegratedCommit(sha, worktrees.refreshDevelop())) return false;
+  if (checks === "pending" || !worktrees.containsIntegratedCommit(sha, worktrees.refreshDevelop()) || !allowed()) return false;
   if (checks === "failed") {
     if (attempt.status === "checks") store.finish(attemptId, owner, (options.clock ?? Date.now)(), "blocked", {
       headSha: sha, error: "Remote CI failed for the published candidate",
@@ -78,6 +82,7 @@ export async function finalizePublishedAttempt(options: FinalizeOptions): Promis
   }
   if (attempt.status !== "merged" &&
     !store.finish(attemptId, owner, (options.clock ?? Date.now)(), "merged", { headSha: sha })) return false;
+  if (!allowed()) return false;
   await options.closeIssue(worktrees.repository, attempt.issueId, sha);
   return true;
 }

@@ -44,7 +44,7 @@ export async function runSandboxPilotCycle(options: Options) {
       try {
         const outcome = await deliverAttempt({
           ...options.deliveryFor(issue), store, worktrees, backlog, attemptId: attempt.id, owner,
-          executable: options.executable, timeoutMs: options.timeoutMs, allowReviewer: allowed,
+          executable: options.executable, timeoutMs: options.timeoutMs, allowReviewer: allowed, allowDelivery: allowed,
           signal, clock, run,
         });
         delivery.push({ issue, outcome });

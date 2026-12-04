@@ -14,7 +14,7 @@ Los importes fijos y los precios se guardan en centavos de ARS. Cada promoción 
 
 El bucket `store-media` es privado. Las rutas de carga, vista previa y borrado requieren membresía. La entrega pública consulta la visibilidad vigente en cada solicitud y desactiva la caché. Las rutas de los archivos del seed son referencias sintéticas.
 
-Configurá `SUPABASE_SERVICE_ROLE_KEY` solo del lado servidor para probar archivos. La biblioteca de gestión está en `/gestion/archivos`. La carga acepta JPEG, PNG, WebP y MP4 hasta 4 MB. Se recodifican las imágenes y se limita la duración declarada en la estructura del video a 30 segundos. El borrado reserva primero el registro y rechaza archivos con referencias vigentes. Si Storage falla, gestión puede reintentar la operación desde la biblioteca.
+Configurá `SUPABASE_SERVICE_ROLE_KEY` solo del lado servidor para probar archivos. La biblioteca de gestión está en `/gestion/archivos`. La carga acepta JPEG, PNG, WebP y MP4 no fragmentado con pistas de video y audio hasta 4 MB. Se recodifican las imágenes y se verifica un máximo de 30 segundos en la cabecera y las tablas de tiempos del MP4. Las vistas previas soportan rangos de bytes. El borrado reserva primero el registro y rechaza archivos con referencias vigentes. Si Storage falla, gestión puede reintentar la operación desde la biblioteca.
 
 ## Acceso de gestión
 

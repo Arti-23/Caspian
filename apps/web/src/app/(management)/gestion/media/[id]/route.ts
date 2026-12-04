@@ -6,11 +6,11 @@ import { managementAccess } from "../../access";
 
 type Context = { params: Promise<{ id: string }> };
 
-export async function GET(_request: NextRequest, { params }: Context) {
+export async function GET(request: NextRequest, { params }: Context) {
   const { id } = await params;
   const client = await createManagementClient();
   if (!isMediaId(id) || !client || await managementAccess(client) !== "member") return new Response(null, { status: 404 });
-  return mediaResponse(async () => {
+  return mediaResponse(request, async () => {
     if (await managementAccess(client) !== "member") return;
     const { data } = await client.from("media_assets").select("object_name").eq("id", id).eq("deleting", false).maybeSingle();
     return data?.object_name;

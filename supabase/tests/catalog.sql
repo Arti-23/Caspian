@@ -59,7 +59,7 @@ begin
   if (select count(*) from public.products) <> 2
     or (select count(user_id) from public.management_members) <> 1
     or not exists (select user_id from public.management_members where user_id = '40000000-0000-4000-8000-000000000001')
-    or (select count(*) from public.media_assets) <> 2
+    or (select count(*) from public.media_assets where deleted_at is null) <> 2
     or exists (select 1 from storage.objects where bucket_id = 'store-media') then
     raise exception 'Management could not access draft data';
   end if;

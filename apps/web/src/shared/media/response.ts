@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createMediaStorage } from "./storage";
+import { readByteRange } from "./byte-range";
 
 const mediaTypes: Record<string, string> = {
   jpg: "image/jpeg", png: "image/png", webp: "image/webp", mp4: "video/mp4",
@@ -21,7 +22,7 @@ export function hasSameMediaOrigin(request: Request): boolean {
   }
 }
 
-export async function mediaResponse(loadName: () => Promise<string | undefined>) {
+export async function mediaResponse(request: Request, loadName: () => Promise<string | undefined>) {
   const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
   const storage = createMediaStorage();
   if (!storage) return new Response(null, { status: 503, headers });
@@ -31,5 +32,22 @@ export async function mediaResponse(loadName: () => Promise<string | undefined>)
   if (!name || !type) return new Response(null, { status: 404, headers });
   const { data, error } = await storage.download(name);
   if (error || !data || await loadName() !== name) return new Response(null, { status: 404, headers });
-  return new Response(data, { headers: { ...headers, "Content-Type": type, "Content-Security-Policy": "sandbox" } });
+  const contentHeaders = {
+    ...headers, "Content-Type": type, "Content-Security-Policy": "sandbox", "Accept-Ranges": "bytes",
+  };
+  const range = request.headers.get("range");
+  if (range !== null) {
+    const bytes = readByteRange(range, data.size);
+    if (!bytes) return new Response(null, {
+      status: 416, headers: { ...contentHeaders, "Content-Range": "bytes */" + data.size },
+    });
+    const content = data.slice(bytes.start, bytes.end + 1, type);
+    return new Response(content, {
+      status: 206, headers: {
+        ...contentHeaders, "Content-Length": String(content.size),
+        "Content-Range": "bytes " + bytes.start + "-" + bytes.end + "/" + data.size,
+      },
+    });
+  }
+  return new Response(data, { headers: { ...contentHeaders, "Content-Length": String(data.size) } });
 }

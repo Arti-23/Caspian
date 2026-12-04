@@ -158,4 +158,48 @@ begin
 end;
 $$;
 
+do $$
+declare
+  product uuid;
+  variant uuid;
+  category constant uuid := '10000000-0000-4000-8000-000000000001';
+begin
+  product := public.save_catalog_product(null, null, 'prueba-cms', 'Prueba CMS', '', false, true,
+    array[category], '[{"name":"Estándar","attributes":{},"price_cents":100,"available":true}]');
+  select id into variant from public.variants where product_id = product;
+  if variant is null or not exists (
+    select 1 from public.product_categories where product_id = product and category_id = category
+  ) then
+    raise exception 'The initial product and related records were not saved';
+  end if;
+  perform public.save_catalog_product(product, 0, 'prueba-cms', 'Prueba CMS', '', true, false,
+    array[category], jsonb_build_array(
+      jsonb_build_object('id', variant, 'name', 'Azul', 'attributes', '{"color":"azul"}'::jsonb, 'price_cents', 200, 'available', true),
+      jsonb_build_object('name', 'Natural', 'attributes', '{"color":"natural"}'::jsonb, 'price_cents', 300, 'available', false)
+    ));
+  if not exists (select 1 from public.products where id = product and published and revision = 1)
+    or not exists (select 1 from public.variants where id = variant and price_cents = 200 and not is_default)
+    or (select count(*) from public.variants where product_id = product) <> 2 then
+    raise exception 'Product publication lost its identity or variant state';
+  end if;
+  begin
+    perform public.save_catalog_product(product, 0, 'prueba-cms', 'Stale', '', false, false, array[category], '[]');
+    raise exception 'A stale edit was accepted';
+  exception when serialization_failure then
+    null;
+  end;
+  begin
+    perform public.save_catalog_product(product, 1, 'prueba-cms', 'Invalid', '', true, false, array[category],
+      '[{"name":"Inválida","attributes":{},"price_cents":-1,"available":true}]');
+    raise exception 'An invalid variant was accepted';
+  exception when check_violation then
+    null;
+  end;
+  if not exists (select 1 from public.products where id = product and published and revision = 1)
+    or (select count(*) from public.variants where product_id = product) <> 2 then
+    raise exception 'Failed edit changed previously committed catalog data';
+  end if;
+end;
+$$;
+
 rollback;

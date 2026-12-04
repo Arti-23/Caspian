@@ -16,21 +16,18 @@ export function selectModel(task: Task, completedAttempts: number, finding?: Fin
   if (!Number.isSafeInteger(completedAttempts) || completedAttempts < 0) {
     throw new RangeError("Invalid attempt count");
   }
-  if (task === "githubOperation") return { kind: "script" } as const;
   if (finding === "permission" || finding === "dependency") return { kind: "blocked", reason: finding } as const;
   if (completedAttempts >= maxAttempts) return { kind: "blocked", reason: "attemptLimit" } as const;
+  if (task === "githubOperation") return { kind: "script" } as const;
   const route = task === "protectedReview" ? task :
     finding === "crossLayer" || finding === "repeatedWithoutEvidence" ? "crossLayerFailure" :
     finding === "localized" && task !== "crossLayerFailure" ? "localizedFailure" : task;
   return { kind: "codex", route, ...modelRouting[route], reason: finding ?? task } as const;
 }
 
-type RoutedInvocation = Omit<CodexInvocation, "args"> & {
-  permissionProfile: string;
-  prompt: string;
-};
+type RoutedInvocation = Omit<CodexInvocation, "args"> & { prompt: string };
 
-// The coordinator supplies the sandbox profile and classifies the task and findings.
+// The coordinator admits the task and classifies its role and findings.
 export async function runRoutedCodex(
   invocation: RoutedInvocation,
   task: Task,
@@ -39,16 +36,14 @@ export async function runRoutedCodex(
 ) {
   const selection = selectModel(task, completedAttempts, options.finding);
   if (selection.kind !== "codex") return { selection };
-  const { permissionProfile, prompt, ...process } = invocation;
-  if (!permissionProfile.trim() || permissionProfile === ":danger-full-access") {
-    throw new TypeError("A restricted Codex permission profile is required");
-  }
+  const { prompt, ...process } = invocation;
+  const sandbox = task === "implementation" ? "workspace-write" : "read-only";
   const result = await runCodexProcess({
     ...process,
     args: [
       "-a", "never", "exec", "--model", selection.model,
       "-c", 'model_reasoning_effort="' + selection.effort + '"',
-      "-c", 'default_permissions=' + JSON.stringify(permissionProfile),
+      "-c", "forced_login_method=chatgpt", "--sandbox", sandbox,
       "--ephemeral", "--json", "--", prompt,
     ],
   }, { dryRun: options.dryRun });

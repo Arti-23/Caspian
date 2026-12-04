@@ -51,11 +51,12 @@ export function createGithubBacklog(options: BacklogOptions) {
     throw new Error("GitHub Backlog pagination limit reached without a complete snapshot");
   }
 
-  async function closeCompleted(repository: string, issue: string, sha: string): Promise<void> {
+  async function closeCompleted(repository: string, issue: string, sha: string, allowed = () => true): Promise<void> {
     if (repository.toLowerCase() !== options.repository.toLowerCase() || !/^[1-9][0-9]*$/u.test(issue) ||
       !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(sha)) {
       throw new TypeError("Backlog closure requires its authorized repository, issue and integrated SHA");
     }
+    if (!allowed()) throw new Error("Backlog closure is paused");
     const token = await options.installationToken();
     if (!token) throw new Error("GitHub Backlog installation token is unavailable");
     const url = endpoint + "/" + issue;
@@ -66,6 +67,7 @@ export function createGithubBacklog(options: BacklogOptions) {
     if (record.number !== Number(issue) || "pull_request" in record) throw new Error("Unexpected GitHub issue");
     if (record.state === "closed" && record.state_reason === "completed") return;
     if (record.state !== "open") throw new Error("Only open issues can be closed as completed");
+    if (!allowed()) throw new Error("Backlog closure is paused");
     const closed = await request(url, {
       method: "PATCH", headers: { ...headers, "content-type": "application/json" },
       body: JSON.stringify({ state: "closed", state_reason: "completed" }),

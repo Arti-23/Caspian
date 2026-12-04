@@ -61,7 +61,7 @@ export async function publishCheckedAttempt(options: Options): Promise<string> {
 type FinalizeOptions = Pick<Options, "store" | "worktrees" | "attemptId" | "owner" | "clock" | "signal" | "allowDelivery"> & {
   remoteChecks: (repository: string, sha: string) => Promise<"passed" | "pending" | "failed">;
   // The Backlog adapter must treat closing an already-completed issue as a no-op.
-  closeIssue: (repository: string, issue: string, sha: string) => Promise<void>;
+  closeIssue: (repository: string, issue: string, sha: string, allowed: () => boolean) => Promise<void>;
 };
 
 export async function finalizePublishedAttempt(options: FinalizeOptions): Promise<boolean> {
@@ -83,6 +83,6 @@ export async function finalizePublishedAttempt(options: FinalizeOptions): Promis
   if (attempt.status !== "merged" &&
     !store.finish(attemptId, owner, (options.clock ?? Date.now)(), "merged", { headSha: sha })) return false;
   if (!allowed()) return false;
-  await options.closeIssue(worktrees.repository, attempt.issueId, sha);
+  await options.closeIssue(worktrees.repository, attempt.issueId, sha, allowed);
   return true;
 }

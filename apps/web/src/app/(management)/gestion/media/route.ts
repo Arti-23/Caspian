@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import sharp from "sharp";
 import { createMediaStorage } from "../../../../shared/media/storage";
+import { hasSameMediaOrigin } from "../../../../shared/media/response";
 import { maxUploadBytes, validateMedia } from "../../../../shared/media/validate";
 import { createManagementClient } from "../../../../shared/supabase/server";
 import { managementAccess } from "../access";
@@ -30,7 +32,7 @@ async function readUpload(body: ReadableStream<Uint8Array>) {
 }
 
 export async function POST(request: NextRequest) {
-  if (request.headers.get("origin") !== request.nextUrl.origin) return json({ error: "origen" }, 403);
+  if (!hasSameMediaOrigin(request)) return json({ error: "origen" }, 403);
   const client = await createManagementClient();
   const access = await managementAccess(client);
   if (access === "unavailable") return json({ error: "servicio" }, 503);
@@ -43,9 +45,19 @@ export async function POST(request: NextRequest) {
   if (!bytes) return json({ error: "size" }, 413);
   const media = validateMedia(bytes, request.headers.get("content-type") ?? "");
   if (!media.ok) return json({ error: media.reason }, media.reason === "size" ? 413 : 415);
+  let content = bytes;
+  if (media.kind === "image") {
+    try {
+      content = await sharp(bytes, { limitInputPixels: 16_000_000, failOn: "warning" })
+        .rotate().toFormat(media.extension === "jpg" ? "jpeg" : media.extension).toBuffer();
+    } catch {
+      return json({ error: "type" }, 415);
+    }
+    if (content.length > maxUploadBytes) return json({ error: "size" }, 413);
+  }
   const id = randomUUID();
   const objectName = id + "." + media.extension;
-  const { error: uploadError } = await storage.upload(objectName, bytes, { contentType: media.type, upsert: false });
+  const { error: uploadError } = await storage.upload(objectName, content, { contentType: media.type, upsert: false });
   if (uploadError) return json({ error: "almacenamiento" }, 502);
   const { error: insertError } = await client.from("media_assets").insert({
     id, object_name: objectName, kind: media.kind,

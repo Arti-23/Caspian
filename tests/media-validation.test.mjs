@@ -13,9 +13,12 @@ function mp4(seconds) {
   const header = Buffer.alloc(20);
   header.writeUInt32BE(1000, 12);
   header.writeUInt32BE(seconds * 1000, 16);
+  const handler = Buffer.alloc(12);
+  handler.write("vide", 8);
+  const track = box("trak", box("mdia", box("hdlr", handler)));
   return Buffer.concat([
     box("ftyp", Buffer.from("isom\0\0\0\0")),
-    box("moov", box("mvhd", header)),
+    box("moov", Buffer.concat([box("mvhd", header), track])),
     box("mdat", Buffer.from([1])),
   ]);
 }

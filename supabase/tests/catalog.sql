@@ -60,7 +60,7 @@ begin
     or (select count(user_id) from public.management_members) <> 1
     or not exists (select user_id from public.management_members where user_id = '40000000-0000-4000-8000-000000000001')
     or (select count(*) from public.media_assets) <> 2
-    or (select count(*) from storage.objects where bucket_id = 'store-media') <> 2 then
+    or exists (select 1 from storage.objects where bucket_id = 'store-media') then
     raise exception 'Management could not access draft data';
   end if;
   update storage.objects set name = 'fixtures/renamed.jpg'
@@ -103,6 +103,43 @@ end;
 $$;
 
 set constraints all immediate;
+do $$
+declare
+  product constant uuid := '20000000-0000-4000-8000-000000000001';
+  first_asset constant uuid := '30000000-0000-4000-8000-000000000001';
+  next_asset constant uuid := '30000000-0000-4000-8000-000000000002';
+  unused_asset constant uuid := '30000000-0000-4000-8000-000000000003';
+begin
+  insert into public.product_media values (product, next_asset, 1);
+  perform public.reorder_product_media(product, array[next_asset, first_asset]);
+  if (select media_id from public.product_media where product_id = product and position = 0) <> next_asset then
+    raise exception 'Media order did not change';
+  end if;
+  begin
+    perform public.reorder_product_media(product, array[first_asset, first_asset]);
+    raise exception 'Repeated media was accepted';
+  exception when invalid_parameter_value then
+    null;
+  end;
+  begin
+    perform public.begin_media_delete(next_asset);
+    raise exception 'Shared media could be reserved for deletion';
+  exception when foreign_key_violation then
+    null;
+  end;
+  insert into public.media_assets (id, object_name, kind) values (unused_asset, 'fixtures/unused.jpg', 'image');
+  if public.begin_media_delete(unused_asset) <> 'fixtures/unused.jpg' then
+    raise exception 'Unused media could not be reserved for deletion';
+  end if;
+  begin
+    insert into public.product_media values (product, unused_asset, 2);
+    raise exception 'A file pending deletion could be attached';
+  exception when foreign_key_violation then
+    null;
+  end;
+end;
+$$;
+
 do $$
 begin
   begin

@@ -1,4 +1,5 @@
 import { Button } from "../../../shared/ui/button";
+import { TextLink } from "../../../shared/ui/text-link";
 import { requireManagementAccess } from "./access";
 import { signOut } from "./actions";
 
@@ -15,6 +16,7 @@ export default async function ManagementHome({ searchParams }: { searchParams: P
           <Button type="submit" variant="secondary">Cerrar sesión</Button>
         </form>
       </header>
+      <TextLink href="/gestion/archivos">Archivos</TextLink>
       {error === "salida" && <p role="alert">No pudimos cerrar la sesión. Volvé a intentarlo.</p>}
     </main>
   );

@@ -37,6 +37,11 @@ function mp4Seconds(bytes: Buffer): number | undefined {
   const children = [...boxes(bytes, movie.start, movie.end)];
   const header = children.find((box) => box.type === "mvhd");
   if (children.at(-1)?.end !== movie.end || !header || header.end <= header.start) return;
+  const hasVideo = children.some((track) => track.type === "trak" &&
+    [...boxes(bytes, track.start, track.end)].some((media) => media.type === "mdia" &&
+      [...boxes(bytes, media.start, media.end)].some((handler) => handler.type === "hdlr" &&
+        handler.end - handler.start >= 12 && bytes.toString("ascii", handler.start + 8, handler.start + 12) === "vide")));
+  if (!hasVideo) return;
   const version = bytes[header.start];
   if (version !== 0 && version !== 1) return;
   const count = version === 0 ? 20 : 32;

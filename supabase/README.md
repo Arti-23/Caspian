@@ -12,7 +12,9 @@ El reset recrea la base local. La prueba SQL verifica los roles anónimo, autent
 
 Los importes fijos y los precios se guardan en centavos de ARS. Cada promoción tiene un producto o una categoría como destino. El catálogo usa una variante predeterminada para los productos simples y variantes con atributos para los productos configurables.
 
-El bucket `store-media` es privado. Gestión puede cargar y leer objetos. La modificación y el borrado quedan para el flujo de MEDIA-01 que verifique referencias vigentes. La tienda puede consultar los metadatos asociados a contenido publicado. La entrega de archivos debe comprobar la visibilidad vigente desde el servidor en cada solicitud. Las rutas de los archivos del seed son referencias sintéticas.
+El bucket `store-media` es privado. Las rutas de carga, vista previa y borrado requieren membresía. La entrega pública consulta la visibilidad vigente en cada solicitud y desactiva la caché. Las rutas de los archivos del seed son referencias sintéticas.
+
+Configurá `SUPABASE_SERVICE_ROLE_KEY` solo del lado servidor para probar archivos. La biblioteca de gestión está en `/gestion/archivos`. La carga acepta JPEG, PNG, WebP y MP4 hasta 4 MB. Se recodifican las imágenes y se limita la duración declarada en la estructura del video a 30 segundos. El borrado reserva primero el registro y rechaza archivos con referencias vigentes. Si Storage falla, gestión puede reintentar la operación desde la biblioteca.
 
 ## Acceso de gestión
 

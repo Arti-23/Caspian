@@ -56,6 +56,12 @@ public static class CodexProcessJob {
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct StartupInfoEx {
+        public StartupInfo Basic;
+        public IntPtr Attributes;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct ProcessInfo {
         public IntPtr Process, Thread;
         public uint ProcessId, ThreadId;
@@ -73,13 +79,19 @@ public static class CodexProcessJob {
         IntPtr job, int informationClass, out Accounting accounting, int length, IntPtr returned);
 
     [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+    private static extern bool InitializeProcThreadAttributeList(
+        IntPtr list, int count, int flags, ref IntPtr size);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool UpdateProcThreadAttribute(
+        IntPtr list, uint flags, IntPtr attribute, IntPtr value, IntPtr size,
+        IntPtr previousValue, IntPtr returnSize);
+
+    [DllImport("kernel32.dll")]
+    private static extern void DeleteProcThreadAttributeList(IntPtr list);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool TerminateJobObject(IntPtr job, uint code);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool TerminateProcess(IntPtr process, uint code);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr handle);
@@ -94,7 +106,7 @@ public static class CodexProcessJob {
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool CreateProcess(string application, StringBuilder commandLine,
         IntPtr processAttributes, IntPtr threadAttributes, bool inheritHandles, uint flags,
-        IntPtr environment, string directory, ref StartupInfo startup, out ProcessInfo process);
+        IntPtr environment, string directory, ref StartupInfoEx startup, out ProcessInfo process);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern uint ResumeThread(IntPtr thread);
@@ -126,6 +138,9 @@ public static class CodexProcessJob {
         IntPtr job = CreateJobObject(IntPtr.Zero, null);
         Require(job != IntPtr.Zero);
         IntPtr input = new IntPtr(-1);
+        IntPtr attributesList = IntPtr.Zero;
+        IntPtr jobList = IntPtr.Zero;
+        bool attributesInitialized = false;
         var child = new ProcessInfo();
         try {
             var limits = new ExtendedLimits();
@@ -139,20 +154,27 @@ public static class CodexProcessJob {
             input = CreateFile("NUL", 0x80000000, 3, ref attributes, 3, 0, IntPtr.Zero);
             Require(input != new IntPtr(-1));
 
-            var startup = new StartupInfo();
-            startup.Size = Marshal.SizeOf(startup);
-            startup.Flags = 0x100; // STARTF_USESTDHANDLES
-            startup.StandardInput = input;
-            startup.StandardOutput = GetStdHandle(-11);
-            startup.StandardError = GetStdHandle(-12);
+            IntPtr listSize = IntPtr.Zero;
+            InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref listSize);
+            Require(listSize != IntPtr.Zero);
+            attributesList = Marshal.AllocHGlobal(listSize);
+            Require(InitializeProcThreadAttributeList(attributesList, 1, 0, ref listSize));
+            attributesInitialized = true;
+            jobList = Marshal.AllocHGlobal(IntPtr.Size);
+            Marshal.WriteIntPtr(jobList, job);
+            // PROC_THREAD_ATTRIBUTE_JOB_LIST assigns the child at creation, even if the supervisor dies.
+            Require(UpdateProcThreadAttribute(attributesList, 0, new IntPtr(0x0002000D),
+                jobList, new IntPtr(IntPtr.Size), IntPtr.Zero, IntPtr.Zero));
+
+            var startup = new StartupInfoEx();
+            startup.Attributes = attributesList;
+            startup.Basic.Size = Marshal.SizeOf(startup);
+            startup.Basic.Flags = 0x100; // STARTF_USESTDHANDLES
+            startup.Basic.StandardInput = input;
+            startup.Basic.StandardOutput = GetStdHandle(-11);
+            startup.Basic.StandardError = GetStdHandle(-12);
             Require(CreateProcess(null, new StringBuilder(commandLine), IntPtr.Zero, IntPtr.Zero,
-                true, 0x4, IntPtr.Zero, null, ref startup, out child)); // CREATE_SUSPENDED
-            if (!AssignProcessToJobObject(job, child.Process)) {
-                int error = Marshal.GetLastWin32Error();
-                TerminateProcess(child.Process, 1);
-                WaitForSingleObject(child.Process, 3000);
-                throw new Win32Exception(error);
-            }
+                true, 0x00080004, IntPtr.Zero, null, ref startup, out child)); // STARTUPINFOEX and CREATE_SUSPENDED
 
             if (!stop.IsCompleted) Require(ResumeThread(child.Thread) != uint.MaxValue);
             while (!stop.IsCompleted) {
@@ -171,6 +193,9 @@ public static class CodexProcessJob {
         } finally {
             if (child.Thread != IntPtr.Zero) CloseHandle(child.Thread);
             if (child.Process != IntPtr.Zero) CloseHandle(child.Process);
+            if (attributesInitialized) DeleteProcThreadAttributeList(attributesList);
+            if (attributesList != IntPtr.Zero) Marshal.FreeHGlobal(attributesList);
+            if (jobList != IntPtr.Zero) Marshal.FreeHGlobal(jobList);
             if (input != new IntPtr(-1)) CloseHandle(input);
             CloseHandle(job);
         }

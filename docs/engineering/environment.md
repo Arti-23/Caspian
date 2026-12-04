@@ -33,6 +33,21 @@ sandbox = "unelevated"
 
 El [registro de arranque local](../BOOTSTRAP-LOCAL.md) recoge un `connect EACCES` al descargar pnpm desde el registro npm, incluso con una caché temporal escribible. En este equipo, la consulta al registro volvió a funcionar después de cambiar el sandbox de Windows de `elevated` a `unelevated`. Se verificó la instalación con la dependencia ya declarada y con la caché existente.
 
+### Ejecución del adaptador en WSL2
+
+La distribución de ejecución necesita `systemd` y un gestor de servicios de usuario activo. El adaptador inicia cada intento en un ámbito de procesos propio y comprueba que quede vacío antes de devolver el resultado. Activar `systemd` y deshabilitar el lanzamiento de programas de Windows en el `/etc/wsl.conf` de esa distribución, y reiniciar la distribución para aplicar la configuración.
+
+```ini
+[boot]
+systemd=true
+
+[interop]
+enabled=false
+appendWindowsPath=false
+```
+
+La sesión de Codex en Ubuntu se autentica con ChatGPT. Para los agentes se usan perfiles de Codex que limitan el acceso al checkout asignado y deniegan los discos de Windows. Las credenciales de publicación quedan bajo el control del coordinador.
+
 ```powershell
 corepack.cmd pnpm view '@radix-ui/react-dialog@1.3.1' version
 pnpm --filter '@caspian/web' add -E '@radix-ui/react-dialog@1.3.1'

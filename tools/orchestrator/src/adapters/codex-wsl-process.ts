@@ -1,5 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { readCodexTurn } from "./codex-events.ts";
@@ -13,8 +14,30 @@ const launchWorker = `
   const worker = spawn(executable, args, { stdio: ["ignore", "inherit", "inherit"] });
   worker.once("spawn", () => process.stderr.write(marker + "\\n"));
   worker.once("error", () => { process.exitCode = 125; });
-  worker.once("exit", (code) => { process.exitCode = code ?? 125; });
+  worker.once("exit", (code) => {
+    if (code === null) process.stderr.write(marker + "_SIGNAL\\n");
+    process.exitCode = code ?? 125;
+  });
 `;
+
+function windowsInteropDisabled(): boolean {
+  try {
+    const config = readFileSync("/etc/wsl.conf", "utf8");
+    let section = "";
+    let enabled: string | undefined;
+    for (const raw of config.split(/\r?\n/u)) {
+      const line = raw.split(/[#;]/u, 1)[0]?.trim() ?? "";
+      if (line.startsWith("[")) section = line.toLowerCase();
+      if (section === "[interop]") {
+        const match = /^enabled\s*=\s*(\S+)$/iu.exec(line);
+        if (match) enabled = match[1]?.toLowerCase();
+      }
+    }
+    return enabled === "false";
+  } catch {
+    return false;
+  }
+}
 
 function systemctl(args: string[]): Promise<string | null> {
   return new Promise((resolve) => {
@@ -36,6 +59,7 @@ async function emptyScope(unit: string): Promise<boolean> {
 }
 
 export function runWslCodexProcess(invocation: CodexInvocation): Promise<ProcessResult> {
+  if (!windowsInteropDisabled()) return Promise.resolve({ status: "interrupted", reason: "process-error" });
   const id = randomUUID();
   const unit = `caspian-codex-${id}.scope`;
   const marker = `CASPIAN_STARTED_${id}`;
@@ -65,6 +89,7 @@ export function runWslCodexProcess(invocation: CodexInvocation): Promise<Process
     let stdoutSize = 0;
     let stderrTail = "";
     let started = false;
+    let signalled = false;
     let exitCode: number | null = null;
     let reason: "cancelled" | "terminated" | "process-error" | undefined;
     let containment: Promise<boolean> | undefined;
@@ -96,7 +121,8 @@ export function runWslCodexProcess(invocation: CodexInvocation): Promise<Process
     child.stderr.on("data", (chunk: Buffer) => {
       const text = stderrTail + chunk.toString("utf8");
       started ||= text.includes(marker + "\n");
-      stderrTail = text.slice(-marker.length);
+      signalled ||= text.includes(marker + "_SIGNAL\n");
+      stderrTail = text.slice(-(marker.length + "_SIGNAL".length));
     });
     child.once("error", () => {
       reason ??= "process-error";
@@ -112,7 +138,7 @@ export function runWslCodexProcess(invocation: CodexInvocation): Promise<Process
         resolve({ status: "interrupted", reason: "process-error" });
       } else if (reason) {
         resolve({ status: "interrupted", reason });
-      } else if (started && exitCode !== null) {
+      } else if (started && !signalled && exitCode !== null) {
         resolve({ status: "exited", exitCode, turn: readCodexTurn(Buffer.concat(output).toString("utf8"), exitCode) });
       } else {
         resolve({ status: "interrupted", reason: "process-error" });

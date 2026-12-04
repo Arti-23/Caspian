@@ -64,6 +64,11 @@ test("distingue un ejecutable ausente de una salida legítima con código 125", 
   assert.deepEqual(failed, { status: "exited", exitCode: 125, turn: { status: "failed" } });
 });
 
+test("WSL distingue una señal de la salida legítima con código 125", { skip: !wsl }, async () => {
+  const result = await runCodexProcess(invocation('process.kill(process.pid, "SIGKILL")'), { dryRun: false });
+  assert.deepEqual(result, { status: "interrupted", reason: "process-error" });
+});
+
 test("el entorno del agente excluye credenciales del coordinador", { skip: !supportsProcessTree }, async () => {
   const prior = process.env.CASPIAN_COORDINATOR_CREDENTIAL_PROBE;
   process.env.CASPIAN_COORDINATOR_CREDENTIAL_PROBE = "synthetic";

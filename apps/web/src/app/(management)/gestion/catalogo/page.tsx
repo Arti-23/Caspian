@@ -7,12 +7,13 @@ import { DeleteEntry } from "./delete-entry";
 
 export const dynamic = "force-dynamic";
 
-type Category = { id: string; name: string; slug: string; published: boolean };
+type Category = { id: string; revision: number; name: string; slug: string; published: boolean };
 
 function CategoryForm({ category }: { category?: Category }) {
   return (
     <form action={saveCategory} className="grid gap-3">
       {category && <input name="id" type="hidden" value={category.id} />}
+      {category && <input name="revision" type="hidden" value={category.revision} />}
       <label className="grid gap-1">Nombre<Input name="name" required maxLength={160} defaultValue={category?.name} /></label>
       <label className="grid gap-1">Slug
         <Input name="slug" required maxLength={120} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" defaultValue={category?.slug} />
@@ -28,7 +29,7 @@ function CategoryForm({ category }: { category?: Category }) {
 export default async function CatalogPage({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string }> }) {
   const client = await requireManagementAccess();
   const [params, categories, products] = await Promise.all([
-    searchParams, client.from("categories").select("id,name,slug,published").order("name"),
+    searchParams, client.from("categories").select("id,name,slug,published,revision").order("name"),
     client.from("products").select("id,name,published").order("name"),
   ]);
   const message = params.error === "slug" ? "Ese slug ya está en uso." : params.error ? "No pudimos completar el cambio." : "";
@@ -60,7 +61,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
               <details key={category.id} className="grid gap-3">
                 <summary className="min-h-11">{category.name} · {category.published ? "Publicada" : "Borrador"}</summary>
                 <CategoryForm category={category} />
-                <div className="mt-3"><DeleteEntry id={category.id} name={category.name} kind="category" /></div>
+                <div className="mt-3"><DeleteEntry id={category.id} revision={category.revision} name={category.name} kind="category" /></div>
               </details>
             ))}
           </section>

@@ -12,13 +12,13 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const create = id === "nuevo";
   if (!create && !uuidPattern.test(id)) notFound();
-  const [categories, product, variants, links] = await Promise.all([
+  const [categories, product] = await Promise.all([
     client.from("categories").select("id,name").order("name"),
-    create ? null : client.from("products").select("id,name,slug,description,published,revision").eq("id", id).maybeSingle(),
-    create ? null : client.from("variants").select("id,name,attributes,price_cents,available,is_default").eq("product_id", id).order("created_at").order("id"),
-    create ? null : client.from("product_categories").select("category_id").eq("product_id", id),
+    create ? null : client.from("products")
+      .select("id,name,slug,description,published,revision,variants(id,name,attributes,price_cents,available,is_default),product_categories(category_id)")
+      .eq("id", id).order("created_at", { referencedTable: "variants" }).order("id", { referencedTable: "variants" }).maybeSingle(),
   ]);
-  const failed = categories.error || product?.error || variants?.error || links?.error;
+  const failed = categories.error || product?.error;
   if (!failed && !create && !product?.data) notFound();
   return (
     <main className="mx-auto grid max-w-3xl gap-6 px-6 py-10">
@@ -27,8 +27,9 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
       {failed ? <p role="alert">No pudimos cargar el producto.</p> : (
         <>
           <ProductEditor product={product?.data ?? undefined} categories={categories.data ?? []}
-            initialVariants={variants?.data ?? []} categoryIds={(links?.data ?? []).map((link) => link.category_id)} />
-          {product?.data && <DeleteEntry id={product.data.id} name={product.data.name} kind="product" />}
+            initialVariants={product?.data?.variants ?? []}
+            categoryIds={(product?.data?.product_categories ?? []).map((link) => link.category_id)} />
+          {product?.data && <DeleteEntry id={product.data.id} revision={product.data.revision} name={product.data.name} kind="product" />}
         </>
       )}
     </main>

@@ -1,4 +1,5 @@
 alter table public.products add column revision integer not null default 0 check (revision >= 0);
+alter table public.categories add column revision integer not null default 0 check (revision >= 0);
 
 create function public.save_catalog_product(
   target uuid,

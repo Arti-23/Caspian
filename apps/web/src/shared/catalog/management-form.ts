@@ -6,14 +6,22 @@ function field(form: FormData, key: string) {
   return typeof value === "string" ? value.trim() : "";
 }
 
+export function parseCatalogRevision(value: FormDataEntryValue | null) {
+  if (typeof value !== "string" || !/^\d{1,10}$/u.test(value)) return;
+  const revision = Number(value);
+  if (revision <= 2_147_483_647) return revision;
+}
+
 export function parseCategoryForm(form: FormData) {
   const id = field(form, "id");
   const name = field(form, "name");
   const slug = field(form, "slug");
-  if ((id && !uuidPattern.test(id)) || !name || name.length > 160 || slug.length > 120 || !slugPattern.test(slug)) {
+  const revision = parseCatalogRevision(form.get("revision"));
+  if ((id && (!uuidPattern.test(id) || revision === undefined)) ||
+    !name || name.length > 160 || slug.length > 120 || !slugPattern.test(slug)) {
     return;
   }
-  return { id: id || null, name, slug, published: form.get("published") === "on" };
+  return { id: id || null, revision, name, slug, published: form.get("published") === "on" };
 }
 
 function priceCents(text: string) {
@@ -42,12 +50,9 @@ export function parseProductForm(form: FormData) {
   const item = parseCategoryForm(form);
   const mode = field(form, "mode");
   const countText = field(form, "variantCount");
-  const revisionText = field(form, "revision");
   const description = field(form, "description");
   if (!item || description.length > 8_000 || (mode !== "simple" && mode !== "variants") ||
-    !/^\d{1,2}$/u.test(countText) || (item.id && !/^\d{1,10}$/u.test(revisionText))) return;
-  const revision = item.id ? Number(revisionText) : null;
-  if (revision !== null && revision > 2_147_483_647) return;
+    !/^\d{1,2}$/u.test(countText)) return;
   const count = Number(countText);
   if ((mode === "simple" && count !== 1) || (item.published && count < 1)) return;
   const categoryIds = form.getAll("category");
@@ -69,7 +74,7 @@ export function parseProductForm(form: FormData) {
     });
   }
   return {
-    target: item.id, expected_revision: revision, product_slug: item.slug,
+    target: item.id, expected_revision: item.revision ?? null, product_slug: item.slug,
     product_name: item.name, product_description: description, should_publish: item.published,
     simple: mode === "simple", category_ids: [...new Set(categoryIds)], variants,
   };

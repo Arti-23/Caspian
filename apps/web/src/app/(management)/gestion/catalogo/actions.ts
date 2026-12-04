@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { parseCategoryForm, parseProductForm, uuidPattern } from "../../../../shared/catalog/management-form";
+import { parseCatalogRevision, parseCategoryForm, parseProductForm, uuidPattern } from "../../../../shared/catalog/management-form";
 import { requireManagementAccess } from "../access";
 
 const catalog = "/gestion/catalogo";
@@ -10,8 +10,9 @@ export async function saveCategory(form: FormData) {
   const client = await requireManagementAccess();
   const category = parseCategoryForm(form);
   if (!category) redirect(catalog + "?error=datos");
-  const { id, ...values } = category;
-  const result = id ? await client.from("categories").update(values).eq("id", id).select("id").maybeSingle() :
+  const { id, revision, ...values } = category;
+  const result = id && revision !== undefined ? await client.from("categories")
+    .update({ ...values, revision: revision + 1 }).eq("id", id).eq("revision", revision).select("id").maybeSingle() :
     await client.from("categories").insert(values).select("id").single();
   redirect(result.error?.code === "23505" ? catalog + "?error=slug" :
     result.error || !result.data ? catalog + "?error=guardado" : catalog + "?ok=categoria");
@@ -32,10 +33,11 @@ export async function deleteCatalogEntry(form: FormData) {
   const client = await requireManagementAccess();
   const id = form.get("id");
   const kind = form.get("kind");
-  if (typeof id !== "string" || !uuidPattern.test(id) || (kind !== "category" && kind !== "product")) {
+  const revision = parseCatalogRevision(form.get("revision"));
+  if (typeof id !== "string" || !uuidPattern.test(id) || revision === undefined || (kind !== "category" && kind !== "product")) {
     redirect(catalog + "?error=datos");
   }
   const { data, error } = await client.from(kind === "category" ? "categories" : "products")
-    .delete().eq("id", id).select("id").maybeSingle();
+    .delete().eq("id", id).eq("revision", revision).select("id").maybeSingle();
   redirect(error || !data ? catalog + "?error=borrado" : catalog + "?ok=borrado");
 }

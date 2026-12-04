@@ -20,6 +20,7 @@ test("ejecuta un solo diagnóstico de lectura y conserva la lease si la parada n
     for (const [id, reason, expectedStatus] of [
       ["1", "terminated", "blocked"],
       ["2", "cancelled", "paused"],
+      ["4", "terminated", "failed"],
       ["3", "stop-unverified", "running"],
     ]) {
       const acquired = store.acquire({
@@ -32,6 +33,7 @@ test("ejecuta un solo diagnóstico de lectura y conserva la lease si la parada n
         store, attempt: acquired.attempt, interruption: { status: "interrupted", reason },
         executable: "synthetic", diagnosticTimeoutMs: 1000, allowDiagnostic: () => true,
         clock: () => 2, run,
+        verifyRetry: (attempt, message) => attempt.id === "4" && message.includes("cambio parcial"),
       };
       if (reason === "terminated") {
         assert.deepEqual(await Promise.all([handleInterruption(options), handleInterruption(options)]), [true, false]);
@@ -44,7 +46,7 @@ test("ejecuta un solo diagnóstico de lectura y conserva la lease si la parada n
         assert.match(store.getAttempt(id).error, /could not be verified/u);
       }
     }
-    assert.equal(launches, 1);
+    assert.equal(launches, 2);
     assert.deepEqual(store.getTimeoutDiagnostic("1"), {
       recorded: 2, message: "El cambio parcial requiere revisar el error antes de reintentar.",
     });

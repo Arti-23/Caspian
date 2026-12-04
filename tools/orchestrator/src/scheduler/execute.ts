@@ -10,6 +10,7 @@ type ExecutionOptions = DispatchOptions & {
   diagnosticTimeoutMs: number;
   allowWorkers: () => boolean;
   promptFor: (issue: number) => string;
+  verifyRetry?: Parameters<typeof handleInterruption>[0]["verifyRetry"];
   signal?: AbortSignal;
   run?: typeof runCodexProcess;
 };
@@ -28,14 +29,21 @@ export async function dispatchAndExecute(options: ExecutionOptions) {
   if (!allowed()) return { assignments: [], failures: [], outcomes: [] };
   const batch = await dispatchReady(options);
   const outcomes = await Promise.allSettled(batch.assignments.map(async ({ issue, attempt }) => {
-    const started = now();
     if (!allowed()) {
-      store.finish(attempt.id, owner, started, "paused", { error: "Launch paused by coordinator" });
-      return { issue, status: "paused" as const };
+      const recorded = store.finishUnlaunched(attempt.id, owner, now(), "paused", "Launch paused by coordinator");
+      return { issue, status: "paused" as const, recorded };
     }
-    const prompt = options.promptFor(issue);
+    let prompt: string;
+    try {
+      prompt = options.promptFor(issue);
+    } catch {
+      const recorded = store.finishUnlaunched(attempt.id, owner, now(), "blocked", "Worker prompt could not be prepared");
+      return { issue, status: "blocked" as const, recorded };
+    }
+    const started = now();
     if (!store.claimLaunch(attempt.id, owner, started, started + requiredMs)) {
-      return { issue, status: "unclaimed" as const };
+      const recorded = store.finishUnlaunched(attempt.id, owner, started, "blocked", "Worker launch was not claimed");
+      return { issue, status: "unclaimed" as const, recorded };
     }
     const { result } = await runRoutedCodex(
       { executable, cwd: attempt.worktree, timeoutMs, signal, prompt },
@@ -48,16 +56,16 @@ export async function dispatchAndExecute(options: ExecutionOptions) {
     if (result.status === "interrupted") {
       const recorded = await handleInterruption({
         store, attempt, interruption: result, executable, diagnosticTimeoutMs,
-        allowDiagnostic: allowed, signal, clock: now, run,
+        allowDiagnostic: allowed, verifyRetry: options.verifyRetry, signal, clock: now, run,
       });
       return { issue, status: result.reason, recorded };
     }
     if (result.status !== "exited") return { issue, status: result.status };
     const usage = result.turn.status === "completed" ? result.turn.usage : null;
     store.recordUsage(attempt.id, "implementation", "implementer", now(), usage);
-    const recorded = store.finish(attempt.id, owner, now(), "blocked", {
-      error: result.exitCode === 0 ? "Worker exited; validation handoff pending" : "Worker exit requires classification",
-    });
+    const recorded = result.exitCode === 0 && result.turn.status === "completed"
+      ? store.advance(attempt.id, owner, now(), "reviewing")
+      : store.finish(attempt.id, owner, now(), "blocked", { error: "Worker exit requires classification" });
     return { issue, status: "exited" as const, recorded };
   }));
   return { ...batch, outcomes };

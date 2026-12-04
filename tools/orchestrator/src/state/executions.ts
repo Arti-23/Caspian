@@ -303,6 +303,16 @@ export function openExecutionStore(path: string) {
     `).run(id, owner, now, requiredUntil).changes === 1;
   }
 
+  function finishUnlaunched(id: string, owner: string, now: number, status: "paused" | "blocked", error: string): boolean {
+    timestamp(now);
+    return database.prepare(`
+      UPDATE attempt SET status = ?, ended = ?, error = ?
+      WHERE id = ? AND owner = ? AND started <= ? AND ended IS NULL AND status = 'running'
+        AND NOT EXISTS (SELECT 1 FROM attempt_launch WHERE attempt_id = attempt.id)
+        AND NOT EXISTS (SELECT 1 FROM attempt_setup WHERE attempt_id = attempt.id AND ready IS NULL)
+    `).run(status, now, error, id, owner, now).changes === 1;
+  }
+
   function recordTimeoutDiagnostic(id: string, owner: string, now: number, message: string): boolean {
     timestamp(now);
     if (!message.trim()) return false;
@@ -363,5 +373,5 @@ export function openExecutionStore(path: string) {
     return { attempts, usage };
   }
 
-  return { getAttempt, latestAttempts, attemptPaths, acquire, renew, markWorktreeReady, advance, finish, expired, claimLaunch, claimTimeoutDiagnostic, markStopUnverified, reconcileStopped, recordTimeoutDiagnostic, getTimeoutDiagnostic, recordUsage, report, close: () => database.close() };
+  return { getAttempt, latestAttempts, attemptPaths, acquire, renew, markWorktreeReady, advance, finish, finishUnlaunched, expired, claimLaunch, claimTimeoutDiagnostic, markStopUnverified, reconcileStopped, recordTimeoutDiagnostic, getTimeoutDiagnostic, recordUsage, report, close: () => database.close() };
 }

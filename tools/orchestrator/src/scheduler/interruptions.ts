@@ -1,6 +1,7 @@
 import { runCodexProcess, type ProcessResult } from "../adapters/codex-process.ts";
 import { runRoutedCodex } from "../model-routing.ts";
 import type { openExecutionStore } from "../state/executions.ts";
+import { maxAttempts } from "./select.ts";
 
 type Store = ReturnType<typeof openExecutionStore>;
 type Attempt = NonNullable<ReturnType<Store["getAttempt"]>>;
@@ -13,6 +14,7 @@ type Options = {
   executable: string;
   diagnosticTimeoutMs: number;
   allowDiagnostic: () => boolean;
+  verifyRetry?: (attempt: Attempt, message: string) => boolean;
   signal?: AbortSignal;
   clock?: () => number;
   run?: typeof runCodexProcess;
@@ -56,8 +58,12 @@ export async function handleInterruption(options: Options) {
   const turn = result?.status === "exited" && result.turn.status === "completed" ? result.turn : null;
   const recorded = now();
   store.recordUsage(id, "timeout-diagnostic", "coordinator", recorded, turn?.usage ?? null);
-  const saved = turn?.message && store.recordTimeoutDiagnostic(id, owner, recorded, turn.message);
-  return store.finish(id, owner, recorded, signal?.aborted ? "paused" : "blocked", {
-    error: saved ? "Diagnostic recorded; retry requires verified evidence" : "No diagnostic report was recorded",
+  const message = turn?.message;
+  const saved = message && store.recordTimeoutDiagnostic(id, owner, recorded, message);
+  const retry = Boolean(message && saved && !signal?.aborted && attempt.number < maxAttempts &&
+    options.allowDiagnostic() && options.verifyRetry?.(attempt, message));
+  return store.finish(id, owner, now(), signal?.aborted ? "paused" : retry ? "failed" : "blocked", {
+    error: retry ? "Retry verified against diagnostic evidence" :
+      saved ? "Diagnostic recorded; retry requires verified evidence" : "No diagnostic report was recorded",
   });
 }

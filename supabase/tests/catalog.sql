@@ -2,9 +2,11 @@ begin;
 
 insert into auth.users (id, email) values
   ('40000000-0000-4000-8000-000000000001', 'member@example.invalid'),
-  ('40000000-0000-4000-8000-000000000002', 'visitor@example.invalid');
+  ('40000000-0000-4000-8000-000000000002', 'visitor@example.invalid'),
+  ('40000000-0000-4000-8000-000000000003', 'other-member@example.invalid');
 
-insert into public.management_members (user_id) values ('40000000-0000-4000-8000-000000000001');
+insert into public.management_members (user_id) values
+  ('40000000-0000-4000-8000-000000000001'), ('40000000-0000-4000-8000-000000000003');
 insert into storage.objects (bucket_id, name) values
   ('store-media', 'fixtures/cartuchera.jpg'), ('store-media', 'fixtures/neceser.jpg');
 
@@ -23,6 +25,12 @@ begin
     or exists (select 1 from storage.objects where bucket_id = 'store-media') then
     raise exception 'Unexpected public catalog visibility';
   end if;
+  begin
+    perform user_id from public.management_members;
+    raise exception 'Anonymous role can read membership';
+  exception when insufficient_privilege then
+    null;
+  end;
 end;
 $$;
 reset role;
@@ -32,6 +40,7 @@ set local request.jwt.claim.sub = '40000000-0000-4000-8000-000000000002';
 do $$
 begin
   if (select count(*) from public.products) <> 1
+    or exists (select user_id from public.management_members)
     or exists (select 1 from storage.objects where bucket_id = 'store-media') then
     raise exception 'Authenticated visitor has unexpected access';
   end if;
@@ -48,6 +57,8 @@ set local request.jwt.claim.sub = '40000000-0000-4000-8000-000000000001';
 do $$
 begin
   if (select count(*) from public.products) <> 2
+    or (select count(user_id) from public.management_members) <> 1
+    or not exists (select user_id from public.management_members where user_id = '40000000-0000-4000-8000-000000000001')
     or (select count(*) from public.media_assets) <> 2
     or (select count(*) from storage.objects where bucket_id = 'store-media') <> 2 then
     raise exception 'Management could not access draft data';

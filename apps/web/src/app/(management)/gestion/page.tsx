@@ -2,6 +2,8 @@ import { Button } from "../../../shared/ui/button";
 import { requireManagementAccess } from "./access";
 import { signOut } from "./actions";
 
+export const dynamic = "force-dynamic";
+
 export default async function ManagementHome({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   await requireManagementAccess();
   const { error } = await searchParams;

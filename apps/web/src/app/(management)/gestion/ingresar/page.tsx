@@ -6,6 +6,8 @@ import { Input } from "../../../../shared/ui/input";
 import { managementAccess } from "../access";
 import { signIn } from "../actions";
 
+export const dynamic = "force-dynamic";
+
 export default async function ManagementSignIn({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
   const client = await createManagementClient();

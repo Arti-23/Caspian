@@ -1,12 +1,17 @@
 import type { ReactNode } from "react";
 import { ThemeScope } from "../../shared/theme/theme-scope";
-import { storefrontTheme } from "../../store-config";
+import { loadPublicStore } from "../../shared/catalog/public-store";
 
-export const metadata = { title: storefrontTheme.name };
+export const dynamic = "force-dynamic";
 
-export default function StorefrontLayout({ children }: { children: ReactNode }) {
+export async function generateMetadata() {
+  return { title: (await loadPublicStore()).theme.name };
+}
+
+export default async function StorefrontLayout({ children }: { children: ReactNode }) {
+  const { theme } = await loadPublicStore();
   return (
-    <ThemeScope theme={storefrontTheme}>
+    <ThemeScope theme={theme}>
       <div className="min-h-dvh">{children}</div>
     </ThemeScope>
   );

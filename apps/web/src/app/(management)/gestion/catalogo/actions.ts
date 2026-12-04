@@ -57,3 +57,16 @@ export async function duplicateProduct(form: FormData) {
   }
   redirect(catalog + "/productos/" + data + "?duplicado=1");
 }
+
+export async function saveProductMedia(form: FormData) {
+  const client = await requireManagementAccess();
+  const id = form.get("id");
+  const revision = parseCatalogRevision(form.get("revision"));
+  const media = form.getAll("media");
+  if (typeof id !== "string" || !uuidPattern.test(id) || revision === undefined ||
+    media.length > 100 || media.some((value) => typeof value !== "string" || !uuidPattern.test(value))) {
+    redirect(catalog + "?error=datos");
+  }
+  const { error } = await client.rpc("set_product_media", { product: id, expected_revision: revision, media_ids: media });
+  redirect(catalog + "/productos/" + id + (error ? "?archivos=error" : "?archivos=ok"));
+}

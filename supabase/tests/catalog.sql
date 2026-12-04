@@ -56,6 +56,12 @@ begin
   exception when insufficient_privilege then
     null;
   end;
+  begin
+    perform public.set_product_media('20000000-0000-4000-8000-000000000001', 0, '{}');
+    raise exception 'Visitor could change product media';
+  exception when insufficient_privilege then
+    null;
+  end;
 end;
 $$;
 
@@ -241,6 +247,25 @@ end;
 $$;
 
 set constraints all deferred;
+do $$
+declare
+  product constant uuid := '20000000-0000-4000-8000-000000000001';
+  asset constant uuid := '30000000-0000-4000-8000-000000000002';
+begin
+  perform public.set_product_media(product, 0, array[asset]);
+  if (select count(*) from public.product_media where product_id = product) <> 1
+    or not exists (select 1 from public.product_media where product_id = product and media_id = asset)
+    or (select revision from public.products where id = product) <> 1 then
+    raise exception 'Product media or revision was not saved';
+  end if;
+  begin
+    perform public.set_product_media(product, 0, '{}');
+    raise exception 'A stale media edit was accepted';
+  exception when serialization_failure then
+    null;
+  end;
+end;
+$$;
 select public.save_catalog_product(null, null, 'bolsa-prueba', 'Bolsa de prueba', 'Oferta sintética', true, true,
   array['10000000-0000-4000-8000-000000000001'::uuid],
   '[{"name":"Estándar","attributes":{},"price_cents":500000,"available":false}]');

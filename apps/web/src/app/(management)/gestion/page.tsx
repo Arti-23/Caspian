@@ -19,6 +19,7 @@ export default async function ManagementHome({ searchParams }: { searchParams: P
       <TextLink href="/gestion/archivos">Archivos</TextLink>
       <TextLink href="/gestion/catalogo">Catálogo</TextLink>
       <TextLink href="/gestion/promociones">Promociones</TextLink>
+      <TextLink href="/gestion/ajustes">Ajustes</TextLink>
       {error === "salida" && <p role="alert">No pudimos cerrar la sesión. Volvé a intentarlo.</p>}
     </main>
   );

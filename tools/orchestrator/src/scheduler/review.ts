@@ -18,6 +18,20 @@ type Options = {
   run?: typeof runCodexProcess;
 };
 
+function readReview(message: string) {
+  let report: unknown;
+  try {
+    report = JSON.parse(message);
+  } catch {
+    return;
+  }
+  if (report && typeof report === "object" && "verdict" in report &&
+    (report.verdict === "pass" || report.verdict === "changes-required") &&
+    "summary" in report && typeof report.summary === "string" && report.summary.trim()) {
+    return { verdict: report.verdict, summary: report.summary.trim().slice(0, 4_000) } as const;
+  }
+}
+
 export async function reviewCandidate(options: Options): Promise<Review | undefined> {
   const { store, worktrees, attemptId, owner, timeoutMs, signal } = options;
   const now = options.clock ?? Date.now;
@@ -48,20 +62,13 @@ export async function reviewCandidate(options: Options): Promise<Review | undefi
   }
   const turn = result?.status === "exited" && result.turn.status === "completed" ? result.turn : undefined;
   store.recordUsage(attemptId, "independent-review", "reviewer", now(), turn?.usage ?? null);
-  let report: unknown;
-  try {
-    report = JSON.parse(turn?.message ?? "");
-  } catch {
-    report = null;
-  }
-  if (!report || typeof report !== "object" || !("verdict" in report) ||
-    (report.verdict !== "pass" && report.verdict !== "changes-required") ||
-    !("summary" in report) || typeof report.summary !== "string" || !report.summary.trim()) {
+  const report = readReview(turn?.message ?? "");
+  if (!report) {
     store.finish(attemptId, owner, now(), signal?.aborted ? "paused" : "blocked", { error: "No valid independent review" });
     return;
   }
   const verdict = report.verdict;
-  const reference = JSON.stringify({ verdict, summary: report.summary.trim().slice(0, 4_000) });
+  const reference = JSON.stringify(report);
   if (worktrees.refreshDevelop() !== attempt.baseSha ||
     worktrees.cleanReviewHead(issue, attempt.worktree, attempt.baseSha) !== sha) {
     store.finish(attemptId, owner, now(), "blocked", { error: "Candidate moved during independent review" });
@@ -76,21 +83,41 @@ export async function reviewCandidate(options: Options): Promise<Review | undefi
 type ValidationOptions = Options & {
   // Supplied by the coordinator's isolated check runner.
   runChecks: (candidate: { worktree: string; sha: string }, signal?: AbortSignal) =>
-    Promise<{ outcome: "passed" | "failed"; detail: string }>;
+    Promise<{ outcome: "passed" | "failed"; detail: string } | { outcome: "stop-unverified" }>;
 };
 
 export async function reviewAndCheckCandidate(options: ValidationOptions) {
-  const review = await reviewCandidate(options);
-  if (review?.verdict !== "pass") return;
   const { store, worktrees, attemptId, owner, signal } = options;
+  const now = options.clock ?? Date.now;
+  const initial = store.getAttempt(attemptId);
+  const persisted = initial?.review && readReview(initial.review);
+  const review: Review | undefined = initial?.headSha && initial.review && persisted && persisted.verdict === "pass"
+    ? { repository: worktrees.repository, issue: initial.issueId, base: initial.baseSha, sha: initial.headSha,
+      verdict: "pass", reference: initial.review, independent: true }
+    : await reviewCandidate(options);
+  if (review?.verdict !== "pass") return;
   const attempt = store.getAttempt(attemptId);
   if (!attempt || attempt.owner !== owner || attempt.status !== "reviewing" || attempt.headSha !== review.sha ||
-    attempt.review !== review.reference || signal?.aborted) return;
+    attempt.review !== review.reference || attempt.expires <= now() || signal?.aborted || !options.allowReviewer() ||
+    worktrees.refreshDevelop() !== review.base ||
+    worktrees.cleanReviewHead(Number(review.issue), attempt.worktree, review.base) !== review.sha) return;
   const checks = await options.runChecks({ worktree: attempt.worktree, sha: review.sha }, signal);
+  if (checks.outcome === "stop-unverified") {
+    store.markStopUnverified(attemptId, owner);
+    return;
+  }
   if (signal?.aborted || worktrees.refreshDevelop() !== review.base ||
     worktrees.cleanReviewHead(Number(review.issue), attempt.worktree, review.base) !== review.sha) return;
-  const recorded = store.advance(attemptId, owner, (options.clock ?? Date.now)(), "checks", {
+  const recorded = store.advance(attemptId, owner, now(), "checks", {
     headSha: review.sha, review: review.reference, checks,
   });
   if (recorded) return { review, checks };
+}
+
+export function storedPassingReview(options: Pick<Options, "store" | "worktrees" | "attemptId" | "owner">): Review | undefined {
+  const attempt = options.store.getAttempt(options.attemptId);
+  if (!attempt?.headSha || !attempt.review || attempt.owner !== options.owner ||
+    readReview(attempt.review)?.verdict !== "pass") return;
+  return { repository: options.worktrees.repository, issue: attempt.issueId, base: attempt.baseSha,
+    sha: attempt.headSha, verdict: "pass", reference: attempt.review, independent: true };
 }

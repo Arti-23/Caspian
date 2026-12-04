@@ -17,6 +17,7 @@ type Options = {
   classify: (candidate: Candidate) => Promise<"routine" | "protected" | "unknown">;
   humanApproval?: Approval;
   independentReview?: Review;
+  signal?: AbortSignal;
   clock?: () => number;
 };
 
@@ -30,7 +31,7 @@ export async function publishCheckedAttempt(options: Options): Promise<string> {
   };
   const eligible = () => {
     const latest = store.getAttempt(attemptId);
-    return latest?.owner === owner && latest.status === "checks" && latest.ended === null &&
+    return !options.signal?.aborted && latest?.owner === owner && latest.status === "checks" && latest.ended === null &&
       latest.expires > now() && latest.setupPending === 0 && latest.baseSha === candidate.base &&
       latest.headSha === candidate.sha && latest.checksOutcome === "passed" && Boolean(latest.checks?.trim());
   };
@@ -49,7 +50,7 @@ export async function publishCheckedAttempt(options: Options): Promise<string> {
     return classification === "protected" && review?.verdict === "pass" && review.independent &&
       matchesCandidate(review) && store.getAttempt(attemptId)?.review === review.reference &&
       matchesCandidate(options.humanApproval);
-  });
+  }, eligible);
   await publisher.execute("push-develop", candidate.sha);
   // Remote CI and issue closure happen after the exact candidate is integrated.
   return candidate.sha;

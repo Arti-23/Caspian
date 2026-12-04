@@ -14,19 +14,26 @@ test("la publicación protegida exige el SHA aprobado, la base vigente, la revis
     const owner = "coordinator";
     let currentBase = base;
     let tokenRequests = 0;
+    let clock = 3;
+    let expireDuringToken = false;
     const options = {
-      store, attemptId: id, owner, clock: () => 3,
+      store, attemptId: id, owner, clock: () => clock,
       worktrees: {
         repository,
-        publisher: (token, validate) => ({
+        publisher: (token, validate, stillAuthorized) => ({
           execute: async (operation, head) => {
             assert.equal(operation, "push-develop");
             if (!await validate(repository, head, currentBase)) throw new Error("Publisher denied candidate");
             await token();
+            if (!stillAuthorized()) throw new Error("Publication authorization expired");
           },
         }),
       },
-      installationToken: async () => { tokenRequests += 1; return "synthetic"; },
+      installationToken: async () => {
+        tokenRequests += 1;
+        if (expireDuringToken) clock = 100;
+        return "synthetic";
+      },
       classify: async () => "protected",
       humanApproval: { repository, issue: "9", base, sha, reference: "synthetic-approval" },
       independentReview: {
@@ -59,6 +66,9 @@ test("la publicación protegida exige el SHA aprobado, la base vigente, la revis
     currentBase = base;
     assert.equal(await publishCheckedAttempt(options), sha);
     assert.equal(tokenRequests, 1);
+    expireDuringToken = true;
+    await assert.rejects(publishCheckedAttempt(options), /authorization expired/u);
+    clock = 3;
     assert.equal(store.getAttempt(id).status, "checks");
     let remoteChecks = "pending";
     let remoteHead = base;

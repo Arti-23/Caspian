@@ -70,6 +70,7 @@ export function createGitWorktrees(options: WorktreeOptions) {
   function publisher(
     installationToken: () => Promise<string>,
     isValidatedAdvance: (repository: string, sha: string, base: string) => Promise<boolean>,
+    stillAuthorized: () => boolean = () => true,
   ) {
     async function execute(operation: string, head: string): Promise<void> {
       let verified: { sha: string; base: string } | undefined;
@@ -90,6 +91,7 @@ export function createGitWorktrees(options: WorktreeOptions) {
           }
           if (candidate.sha === candidate.base) return;
           assertTransportConfiguration();
+          if (!stillAuthorized()) throw new Error("GitHub Publisher authorization expired before push");
           const authorization = Buffer.from("x-access-token:" + token, "utf8").toString("base64");
           try {
             git([

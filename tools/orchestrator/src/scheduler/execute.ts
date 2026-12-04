@@ -57,6 +57,7 @@ export async function dispatchAndExecute(options: ExecutionOptions) {
       const recorded = await handleInterruption({
         store, attempt, interruption: result, executable, diagnosticTimeoutMs,
         allowDiagnostic: allowed, verifyRetry: options.verifyRetry, signal, clock: now, run,
+        worker: { timeoutMs, task: prompt },
       });
       return { issue, status: result.reason, recorded };
     }

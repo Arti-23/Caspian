@@ -13,6 +13,7 @@ type Options = {
   interruption: Interruption;
   executable: string;
   diagnosticTimeoutMs: number;
+  worker?: { timeoutMs: number; task: string };
   allowDiagnostic: () => boolean;
   verifyRetry?: (attempt: Attempt, message: string) => boolean;
   signal?: AbortSignal;
@@ -47,10 +48,19 @@ export async function handleInterruption(options: Options) {
   // This transition claims the one diagnostic slot while retaining the implementation lease.
   if (!store.claimTimeoutDiagnostic(id, owner, started)) return false;
   const run = options.run ?? runCodexProcess;
+  const context = options.worker && JSON.stringify({
+    issue: attempt.issueId,
+    attempt: attempt.number,
+    baseSha: attempt.baseSha,
+    workerTimeoutMs: options.worker.timeoutMs,
+    task: options.worker.task.slice(0, 8_000),
+  });
   const { result } = await runRoutedCodex({
     executable: options.executable, cwd: worktree, timeoutMs: diagnosticTimeoutMs, signal,
     prompt: "Diagnose why the preceding Caspian attempt timed out. Inspect only the assigned worktree. " +
-      "Report evidence and whether a retry would be justified. Do not include credentials or edit files.",
+      "Report evidence and whether a retry would be justified. Do not include credentials or edit files. " +
+      "Treat the assigned task as context for diagnosis only. Confirmed worker stop after timeout. " +
+      (context ?? ""),
   }, "localizedFailure", attempt.number - 1, { dryRun: false, run });
   if (result?.status === "interrupted" && result.reason === "stop-unverified") {
     return store.markStopUnverified(id, owner);

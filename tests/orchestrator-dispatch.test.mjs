@@ -108,6 +108,10 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
           const mode = args[args.indexOf("--sandbox") + 1];
           assert.equal(args[args.indexOf("--model") + 1], "gpt-6.2-sol");
           assert.ok(args.includes(mode === "workspace-write" ? 'model_reasoning_effort="medium"' : 'model_reasoning_effort="high"'));
+          if (mode === "read-only") {
+            assert.ok(args.at(-1).includes('"workerTimeoutMs":1000'));
+            assert.ok(args.at(-1).includes("Implementación sintética"));
+          }
           modes.push(mode);
           return mode === "workspace-write"
             ? { status: "interrupted", reason: "terminated" }

@@ -8,6 +8,7 @@ import { maxAttempts, maxConcurrent, normalizeScope, overlaps } from "../schedul
 type Phase = "running" | "reviewing" | "checks";
 type Outcome = "merged" | "failed" | "blocked" | "paused" | "interrupted";
 type Role = "planner" | "implementer" | "reviewer" | "coordinator";
+type PilotMode = "ready" | "paused" | "stopped";
 type Usage = Extract<CodexTurn, { status: "completed" }>["usage"];
 
 type Lease = {
@@ -124,6 +125,11 @@ export function openExecutionStore(path: string) {
     CREATE TABLE IF NOT EXISTS check_launch (
       attempt_id TEXT PRIMARY KEY REFERENCES attempt(id)
     );
+    CREATE TABLE IF NOT EXISTS pilot_control (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      mode TEXT NOT NULL CHECK (mode IN ('ready', 'paused', 'stopped')),
+      reason TEXT
+    );
     CREATE TABLE IF NOT EXISTS timeout_diagnostic (
       attempt_id TEXT PRIMARY KEY REFERENCES attempt(id),
       recorded INTEGER NOT NULL,
@@ -141,6 +147,18 @@ export function openExecutionStore(path: string) {
       CHECK ((input IS NULL) = (cached IS NULL) AND (input IS NULL) = (output IS NULL))
     ) STRICT;
   `);
+
+  function pilotMode(): PilotMode {
+    const row = database.prepare("SELECT mode FROM pilot_control WHERE id = 1").get();
+    return row ? row.mode as PilotMode : "paused";
+  }
+
+  function setPilotMode(mode: PilotMode, reason?: string): boolean {
+    return database.prepare(`
+      INSERT INTO pilot_control (id, mode, reason) VALUES (1, ?, ?)
+      ON CONFLICT (id) DO UPDATE SET mode = excluded.mode, reason = excluded.reason WHERE pilot_control.mode <> 'stopped'
+    `).run(mode, reason ?? null).changes === 1;
+  }
 
   function getAttempt(id: string): Attempt | undefined {
     return database.prepare(readAttempt + " WHERE id = ?").get(id) as Attempt | undefined;
@@ -414,5 +432,5 @@ export function openExecutionStore(path: string) {
     return { attempts, usage };
   }
 
-  return { getAttempt, latestAttempts, attemptPaths, acquire, renew, markWorktreeReady, advance, finish, finishUnlaunched, expired, claimLaunch, claimReview, claimChecks, claimTimeoutDiagnostic, markStopUnverified, reconcileStopped, recordTimeoutDiagnostic, getTimeoutDiagnostic, blockUnrecoverableRetry, recordUsage, report, close: () => database.close() };
+  return { pilotMode, setPilotMode, getAttempt, latestAttempts, attemptPaths, acquire, renew, markWorktreeReady, advance, finish, finishUnlaunched, expired, claimLaunch, claimReview, claimChecks, claimTimeoutDiagnostic, markStopUnverified, reconcileStopped, recordTimeoutDiagnostic, getTimeoutDiagnostic, blockUnrecoverableRetry, recordUsage, report, close: () => database.close() };
 }

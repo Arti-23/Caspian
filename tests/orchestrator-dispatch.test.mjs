@@ -8,6 +8,7 @@ import { createGithubBacklog } from "../tools/orchestrator/src/adapters/github-b
 import { createGitWorktrees } from "../tools/orchestrator/src/adapters/git-worktrees.ts";
 import { dispatchReady } from "../tools/orchestrator/src/scheduler/dispatch.ts";
 import { dispatchAndExecute } from "../tools/orchestrator/src/scheduler/execute.ts";
+import { runSandboxPilotCycle } from "../tools/orchestrator/src/scheduler/pilot.ts";
 import { openExecutionStore } from "../tools/orchestrator/src/state/executions.ts";
 
 function issue(number, depends, rank = 0, state = "open", stateReason = null) {
@@ -95,6 +96,42 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
       scope(10, ["packages/other"], boot),
     ]);
     const legacyIntegrations = new Map([[1, { backlogId: "BOOT-01", sha: worktrees.developSha() }]]);
+    const pilotPath = join(directory, "pilot.sqlite");
+    let pilot = openExecutionStore(pilotPath);
+    try {
+      const launched = [];
+      const cycle = () => runSandboxPilotCycle({
+        backlog, worktrees: { ...worktrees, refreshDevelop: worktrees.developSha }, store: pilot,
+        scopes: new Map([[2, { ...scopes.get(2), paths: ["docs/design"] }], [4, scopes.get(4)]]), legacyIntegrations,
+        owner: "pilot", leaseMs: 30_000, executable: "synthetic", timeoutMs: 1000, diagnosticTimeoutMs: 1000,
+        allowWorkers: () => true, promptFor: String, deliveryFor: () => { throw new Error("No candidate to publish"); },
+        run: async ({ args, signal }) => {
+          const issueNumber = Number(args.at(-1));
+          launched.push(issueNumber);
+          if (issueNumber === 2) return { status: "interrupted", reason: "process-error" };
+          pilot.setPilotMode("stopped");
+          await new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true }));
+          return { status: "interrupted", reason: "cancelled" };
+        },
+      });
+      assert.equal((await cycle()).mode, "paused");
+      assert.deepEqual(launched, []);
+      pilot.setPilotMode("ready");
+      assert.equal((await cycle()).mode, "paused");
+      pilot.close();
+      pilot = openExecutionStore(pilotPath);
+      assert.equal((await cycle()).mode, "paused");
+      assert.deepEqual(launched, [2]);
+      pilot.setPilotMode("ready");
+      const stop = await cycle();
+      assert.equal(stop.mode, "stopped");
+      assert.deepEqual(launched, [2, 4]);
+      assert.equal(pilot.latestAttempts().find((item) => item.issueId === "4").status, "paused");
+      assert.equal(pilot.setPilotMode("ready"), false);
+      assert.equal((await cycle()).execution, undefined);
+    } finally {
+      pilot.close();
+    }
     const executionStore = openExecutionStore(":memory:");
     try {
       const modes = [];

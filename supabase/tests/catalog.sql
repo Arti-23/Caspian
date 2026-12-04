@@ -1,0 +1,105 @@
+begin;
+
+insert into auth.users (id, email) values
+  ('40000000-0000-4000-8000-000000000001', 'member@example.invalid'),
+  ('40000000-0000-4000-8000-000000000002', 'visitor@example.invalid');
+
+insert into public.management_members (user_id) values ('40000000-0000-4000-8000-000000000001');
+insert into storage.objects (bucket_id, name) values
+  ('store-media', 'fixtures/cartuchera.jpg'), ('store-media', 'fixtures/neceser.jpg');
+
+set local role anon;
+do $$
+begin
+  if (select count(*) from public.products) <> 1
+    or (select count(*) from public.categories) <> 1
+    or (select count(*) from public.product_categories) <> 1
+    or (select count(*) from public.variants) <> 2
+    or (select count(*) from public.promotions) <> 2
+    or (select count(*) from public.media_assets) <> 1
+    or (select count(*) from public.product_media) <> 1
+    or (select count(*) from public.banners) <> 1
+    or (select count(*) from public.store_settings) <> 1
+    or exists (select 1 from storage.objects where bucket_id = 'store-media') then
+    raise exception 'Unexpected public catalog visibility';
+  end if;
+end;
+$$;
+reset role;
+
+set local role authenticated;
+set local request.jwt.claim.sub = '40000000-0000-4000-8000-000000000002';
+do $$
+begin
+  if (select count(*) from public.products) <> 1
+    or exists (select 1 from storage.objects where bucket_id = 'store-media') then
+    raise exception 'Authenticated visitor has unexpected access';
+  end if;
+  begin
+    insert into public.categories (slug, name) values ('forbidden', 'Forbidden');
+    raise exception 'Visitor could write to categories';
+  exception when insufficient_privilege then
+    null;
+  end;
+end;
+$$;
+
+set local request.jwt.claim.sub = '40000000-0000-4000-8000-000000000001';
+do $$
+begin
+  if (select count(*) from public.products) <> 2
+    or (select count(*) from public.media_assets) <> 2
+    or (select count(*) from storage.objects where bucket_id = 'store-media') <> 2 then
+    raise exception 'Management could not access draft data';
+  end if;
+  insert into public.categories (slug, name) values ('prueba-local', 'Prueba local');
+  begin
+    insert into public.management_members (user_id) values ('40000000-0000-4000-8000-000000000002');
+    raise exception 'A management user could grant access';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    insert into public.variants (product_id, name, price_cents)
+    values ('20000000-0000-4000-8000-000000000001', 'Invalid negative price', -1);
+    raise exception 'Negative price was accepted';
+  exception when check_violation then
+    null;
+  end;
+  begin
+    insert into public.promotions (name, discount_kind, discount_value)
+    values ('Invalid missing target', 'percentage', 10);
+    raise exception 'Promotion with no target was accepted';
+  exception when check_violation then
+    null;
+  end;
+  begin
+    insert into public.promotions (name, product_id, discount_kind, discount_value)
+    values ('Invalid percentage', '20000000-0000-4000-8000-000000000001', 'percentage', 101);
+    raise exception 'Promotion above 100 percent was accepted';
+  exception when check_violation then
+    null;
+  end;
+end;
+$$;
+
+set constraints all immediate;
+do $$
+begin
+  begin
+    insert into public.products (slug, name, published)
+    values ('publicado-sin-variante', 'Publicado sin variante', true);
+    raise exception 'A published product without variants was accepted';
+  exception when check_violation then
+    null;
+  end;
+  begin
+    delete from public.variants where product_id = '20000000-0000-4000-8000-000000000001';
+    raise exception 'The last variants of a published product were removed';
+  exception when check_violation then
+    null;
+  end;
+end;
+$$;
+
+rollback;

@@ -41,3 +41,19 @@ export async function deleteCatalogEntry(form: FormData) {
     .delete().eq("id", id).eq("revision", revision).select("id").maybeSingle();
   redirect(error || !data ? catalog + "?error=borrado" : catalog + "?ok=borrado");
 }
+
+export async function duplicateProduct(form: FormData) {
+  const client = await requireManagementAccess();
+  const id = form.get("id");
+  const request = form.get("request");
+  const revision = parseCatalogRevision(form.get("revision"));
+  if (typeof id !== "string" || !uuidPattern.test(id) || typeof request !== "string" ||
+    !uuidPattern.test(request) || revision === undefined) redirect(catalog + "?error=datos");
+  const { data, error } = await client.rpc("duplicate_catalog_product", {
+    source: id, expected_revision: revision, request_id: request,
+  });
+  if (error || typeof data !== "string" || !uuidPattern.test(data)) {
+    redirect(catalog + (error?.code === "40001" ? "?error=revision" : "?error=copia"));
+  }
+  redirect(catalog + "/productos/" + data + "?duplicado=1");
+}

@@ -32,7 +32,10 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
     searchParams, client.from("categories").select("id,name,slug,published,revision").order("name"),
     client.from("products").select("id,name,published").order("name"),
   ]);
-  const message = params.error === "slug" ? "Ese slug ya está en uso." : params.error ? "No pudimos completar el cambio." : "";
+  const message = params.error === "slug" ? "Ese slug ya está en uso." :
+    params.error === "revision" ? "El producto cambió. Abrilo de nuevo antes de duplicarlo." :
+    params.error === "copia" ? "No pudimos duplicar el producto." :
+    params.error ? "No pudimos completar el cambio." : "";
   return (
     <main className="mx-auto grid max-w-5xl gap-8 px-6 py-10">
       <header className="grid gap-3"><TextLink href="/gestion">Volver a gestión</TextLink><h1 className="text-3xl font-semibold">Catálogo</h1></header>

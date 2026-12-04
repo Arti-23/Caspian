@@ -50,6 +50,12 @@ begin
   exception when insufficient_privilege then
     null;
   end;
+  begin
+    perform public.duplicate_catalog_product('20000000-0000-4000-8000-000000000001', 0, gen_random_uuid());
+    raise exception 'Visitor could duplicate a product';
+  exception when insufficient_privilege then
+    null;
+  end;
 end;
 $$;
 
@@ -199,6 +205,38 @@ begin
     or (select count(*) from public.variants where product_id = product) <> 2 then
     raise exception 'Failed edit changed previously committed catalog data';
   end if;
+end;
+$$;
+
+do $$
+declare
+  source constant uuid := '20000000-0000-4000-8000-000000000001';
+  retry_id constant uuid := '70000000-0000-4000-8000-000000000001';
+  copied uuid;
+begin
+  copied := public.duplicate_catalog_product(source, 0, retry_id);
+  if copied = source or not exists (select 1 from public.products where id = copied and not published and revision = 0)
+    or (select count(*) from public.variants where product_id = copied) <> 2
+    or (select count(*) from public.product_categories where product_id = copied) <> 1
+    or (select count(*) from public.product_media where product_id = copied) <> 2 then
+    raise exception 'Duplicate is missing independent draft data or shared references';
+  end if;
+  if copied <> public.duplicate_catalog_product(source, 0, retry_id) then
+    raise exception 'Duplicate replay created a second product';
+  end if;
+  if exists (
+    select id from public.variants where product_id = source
+    intersect select id from public.variants where product_id = copied
+  ) then raise exception 'Duplicate reused variant identity'; end if;
+  update public.variants set price_cents = 1 where product_id = copied;
+  if exists (select 1 from public.variants where product_id = source and price_cents = 1) then
+    raise exception 'Editing the duplicate affected the source';
+  end if;
+  begin
+    perform public.duplicate_catalog_product(source, 9, gen_random_uuid());
+    raise exception 'A stale source revision was accepted';
+  exception when serialization_failure then null;
+  end;
 end;
 $$;
 

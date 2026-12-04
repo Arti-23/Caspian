@@ -68,30 +68,48 @@ export function createGitWorktrees(options: WorktreeOptions) {
 
   function publisher(
     installationToken: () => Promise<string>,
-    isValidatedAdvance: (repository: string, sha: string) => Promise<boolean>,
+    isValidatedAdvance: (repository: string, sha: string, base: string) => Promise<boolean>,
   ) {
-    return createGithubPublisher({
-      repository: options.repository,
-      installationToken,
-      isValidatedAdvance,
-      push: async (_, refspec, token) => {
-        assertTransportConfiguration();
-        const authorization = Buffer.from("x-access-token:" + token, "utf8").toString("base64");
-        try {
-          git([
-            "-c", "credential.helper=", "-c", "http.followRedirects=false", "-c", "push.followTags=false",
-            "push", "--no-signed", "--recurse-submodules=no", url, refspec,
-          ], {
-            ...env, GIT_CONFIG_COUNT: "1",
-            GIT_CONFIG_KEY_0: "http." + url + ".extraHeader",
-            GIT_CONFIG_VALUE_0: "Authorization: Basic " + authorization,
-          });
-        } catch {
-          // The child error may contain transport details. Keep the credential local.
-          throw new Error("GitHub Publisher push failed");
-        }
-      },
-    });
+    async function execute(operation: string, head: string): Promise<void> {
+      let verified: { sha: string; base: string } | undefined;
+      const guarded = createGithubPublisher({
+        repository: options.repository,
+        installationToken,
+        isValidatedAdvance: async (repository, sha) => {
+          const base = refreshDevelop();
+          if (!containsIntegratedCommit(base, sha) || !await isValidatedAdvance(repository, sha, base)) return false;
+          verified = { sha, base };
+          return true;
+        },
+        push: async (_, refspec, token) => {
+          const candidate = verified;
+          if (!candidate || refspec !== candidate.sha + ":refs/heads/develop" ||
+            refreshDevelop() !== candidate.base) {
+            throw new Error("GitHub Publisher requires fresh validation against develop");
+          }
+          if (candidate.sha === candidate.base) return;
+          assertTransportConfiguration();
+          const authorization = Buffer.from("x-access-token:" + token, "utf8").toString("base64");
+          try {
+            git([
+              "-c", "credential.helper=", "-c", "http.followRedirects=false", "-c", "push.followTags=false",
+              "push", "--no-signed", "--recurse-submodules=no", url, refspec,
+            ], {
+              ...env, GIT_CONFIG_COUNT: "1",
+              GIT_CONFIG_KEY_0: "http." + url + ".extraHeader",
+              GIT_CONFIG_VALUE_0: "Authorization: Basic " + authorization,
+            });
+          } catch {
+            // A failed transport can still have updated the remote. Verify before returning.
+          }
+          if (!containsIntegratedCommit(candidate.sha, refreshDevelop())) {
+            throw new Error("GitHub Publisher could not verify the candidate in develop");
+          }
+        },
+      });
+      await guarded.execute(operation, head);
+    }
+    return { execute };
   }
 
   function plannedPath(issue: number, id: string): string {

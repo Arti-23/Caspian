@@ -119,7 +119,8 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
             return { status: "interrupted", reason: "terminated" };
           }
           return { status: "exited", exitCode: 0, turn: {
-            status: "completed", message: "Informe sintético",
+            status: "completed",
+            message: JSON.stringify({ decision: "retry", reason: "recoverable-timeout", evidence: "Informe sintético" }),
             usage: { inputTokens: 2, cachedInputTokens: 0, outputTokens: 1 },
           } };
         },

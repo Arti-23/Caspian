@@ -12,15 +12,23 @@ test("ejecuta un solo diagnóstico de lectura y conserva la lease si la parada n
       launches += 1;
       assert.equal(invocation.cwd, assignedPath);
       assert.equal(invocation.args[invocation.args.indexOf("--sandbox") + 1], "read-only");
+      const prompt = invocation.args.at(-1);
       return { status: "exited", exitCode: 0, turn: {
         status: "completed", usage: { inputTokens: 2, cachedInputTokens: 0, outputTokens: 1 },
-        message: "El cambio parcial requiere revisar el error antes de reintentar.",
+        message: prompt.includes('"issue":"6"') ? "cambio parcial" : JSON.stringify({
+          decision: prompt.includes('"issue":"5"') ? "stop" : "retry",
+          reason: prompt.includes('"issue":"7"') ? "missing-dependency" : "recoverable-timeout",
+          evidence: "cambio parcial",
+        }),
       } };
     };
     for (const [id, reason, expectedStatus] of [
       ["1", "terminated", "blocked"],
       ["2", "cancelled", "paused"],
       ["4", "terminated", "failed"],
+      ["5", "terminated", "blocked"],
+      ["6", "terminated", "blocked"],
+      ["7", "terminated", "blocked"],
       ["3", "stop-unverified", "running"],
     ]) {
       const acquired = store.acquire({
@@ -33,7 +41,8 @@ test("ejecuta un solo diagnóstico de lectura y conserva la lease si la parada n
         store, attempt: acquired.attempt, interruption: { status: "interrupted", reason },
         executable: "synthetic", diagnosticTimeoutMs: 1000, allowDiagnostic: () => true,
         clock: () => 2, run,
-        verifyRetry: (attempt, message) => attempt.id === "4" && message.includes("cambio parcial"),
+        verifyRetry: (attempt, message) => attempt.id !== "1" && message.includes("cambio parcial"),
+        worker: { timeoutMs: 1000, task: "Tarea sintética" },
       };
       if (reason === "terminated") {
         assert.deepEqual(await Promise.all([handleInterruption(options), handleInterruption(options)]), [true, false]);
@@ -46,9 +55,9 @@ test("ejecuta un solo diagnóstico de lectura y conserva la lease si la parada n
         assert.match(store.getAttempt(id).error, /could not be verified/u);
       }
     }
-    assert.equal(launches, 2);
+    assert.equal(launches, 5);
     assert.deepEqual(store.getTimeoutDiagnostic("1"), {
-      recorded: 2, message: "El cambio parcial requiere revisar el error antes de reintentar.",
+      recorded: 2, message: '{"decision":"retry","reason":"recoverable-timeout","evidence":"cambio parcial"}',
     });
     assert.equal(store.getTimeoutDiagnostic("2"), undefined);
     assert.equal(store.reconcileStopped("3", 30_000, "Containment verified during recovery", null), true);

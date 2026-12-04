@@ -265,6 +265,24 @@ export function openExecutionStore(path: string) {
     return database.prepare(readAttempt + " WHERE ended IS NULL AND expires <= ? ORDER BY expires, id").all(now) as Attempt[];
   }
 
+  function markStopUnverified(id: string, owner: string): boolean {
+    // Preserve the lease and its occupied paths until recovery confirms containment.
+    return database.prepare(`
+      UPDATE attempt SET error = 'Process stop could not be verified'
+      WHERE id = ? AND owner = ? AND ended IS NULL
+    `).run(id, owner).changes === 1;
+  }
+
+  function claimTimeoutDiagnostic(id: string, owner: string, now: number): boolean {
+    timestamp(now);
+    return database.prepare(`
+      UPDATE attempt SET error = 'Timeout diagnostic in progress'
+      WHERE id = ? AND owner = ? AND status = 'running' AND started <= ?
+        AND expires > ? AND ended IS NULL AND error IS NULL
+        AND NOT EXISTS (SELECT 1 FROM attempt_setup WHERE attempt_id = attempt.id AND ready IS NULL)
+    `).run(id, owner, now, now).changes === 1;
+  }
+
   // undefined means integration is unverified. null means the candidate is verified absent.
   function reconcileStopped(id: string, now: number, confirmation: string, verifiedIntegratedSha?: string | null): boolean {
     timestamp(now);
@@ -272,7 +290,9 @@ export function openExecutionStore(path: string) {
     if (verifiedIntegratedSha === undefined) return false;
     return database.prepare(`
       UPDATE attempt SET
-        status = CASE WHEN ? IS NULL THEN 'interrupted'
+        status = CASE WHEN ? IS NULL THEN CASE
+          WHEN error IN ('Process stop could not be verified', 'Timeout diagnostic in progress') THEN 'blocked'
+          ELSE 'interrupted' END
           WHEN status = 'checks' AND checks_outcome = 'passed' THEN 'merged' ELSE 'blocked' END,
         ended = ?,
         error = CASE WHEN ? IS NULL THEN ?
@@ -305,5 +325,5 @@ export function openExecutionStore(path: string) {
     return { attempts, usage };
   }
 
-  return { getAttempt, latestAttempts, attemptPaths, acquire, renew, markWorktreeReady, advance, finish, expired, reconcileStopped, recordUsage, report, close: () => database.close() };
+  return { getAttempt, latestAttempts, attemptPaths, acquire, renew, markWorktreeReady, advance, finish, expired, claimTimeoutDiagnostic, markStopUnverified, reconcileStopped, recordUsage, report, close: () => database.close() };
 }

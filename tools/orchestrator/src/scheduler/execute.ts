@@ -30,7 +30,7 @@ export async function dispatchAndExecute(options: ExecutionOptions) {
   const batch = await dispatchReady({ ...options, allowAssignments: allowed });
   const outcomes = await Promise.allSettled(batch.assignments.map(async ({ issue, attempt, priorDiagnostic }) => {
     if (!allowed()) {
-      const recorded = store.finishUnlaunched(attempt.id, owner, now(), "interrupted", "Launch deferred by coordinator");
+      const recorded = store.deferUnlaunched(attempt.id, owner, now());
       return { issue, status: "deferred" as const, recorded };
     }
     let prompt: string;
@@ -48,7 +48,7 @@ export async function dispatchAndExecute(options: ExecutionOptions) {
     const progress = () => options.worktrees.scopedProgress(issue, attempt.worktree, attempt.baseSha, scope);
     const initialProgress = progress();
     if (!allowed()) {
-      const recorded = store.finishUnlaunched(attempt.id, owner, now(), "interrupted", "Launch deferred by coordinator");
+      const recorded = store.deferUnlaunched(attempt.id, owner, now());
       return { issue, status: "deferred" as const, recorded };
     }
     const started = now();

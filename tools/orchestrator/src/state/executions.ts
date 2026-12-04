@@ -119,6 +119,13 @@ export function openExecutionStore(path: string) {
     CREATE TABLE IF NOT EXISTS attempt_launch (
       attempt_id TEXT PRIMARY KEY REFERENCES attempt(id)
     );
+    CREATE TABLE IF NOT EXISTS deferred_launch (
+      id TEXT PRIMARY KEY,
+      issue_id TEXT NOT NULL,
+      reserved INTEGER NOT NULL,
+      deferred INTEGER NOT NULL,
+      reservation TEXT NOT NULL
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS review_launch (
       attempt_id TEXT PRIMARY KEY REFERENCES attempt(id)
     );
@@ -189,6 +196,9 @@ export function openExecutionStore(path: string) {
 
     database.exec("BEGIN IMMEDIATE");
     try {
+      if (database.prepare("SELECT 1 FROM deferred_launch WHERE id = ?").get(lease.id)) {
+        throw new Error("Deferred reservation IDs cannot be reused");
+      }
       const existing = getAttempt(lease.id);
       const worktree = canonicalWorktree(lease.worktree, existing !== undefined, lease.pendingWorktree ?? false);
       let result: Acquisition;
@@ -363,6 +373,32 @@ export function openExecutionStore(path: string) {
     `).run(status, now, error, id, owner, now).changes === 1;
   }
 
+  function deferUnlaunched(id: string, owner: string, now: number): boolean {
+    timestamp(now);
+    database.exec("BEGIN IMMEDIATE");
+    try {
+      const attempt = getAttempt(id);
+      if (!attempt || attempt.owner !== owner || attempt.started > now || attempt.status !== "running" ||
+        attempt.setupPending || attempt.headSha || attempt.error ||
+        database.prepare("SELECT 1 FROM attempt_launch WHERE attempt_id = ?").get(id) ||
+        database.prepare("SELECT 1 FROM usage WHERE attempt_id = ? LIMIT 1").get(id)) {
+        database.exec("COMMIT");
+        return false;
+      }
+      database.prepare(`
+        INSERT INTO deferred_launch (id, issue_id, reserved, deferred, reservation) VALUES (?, ?, ?, ?, ?)
+      `).run(id, attempt.issueId, attempt.started, now, JSON.stringify({ ...attempt, paths: attemptPaths(id) }));
+      database.prepare("DELETE FROM attempt_path WHERE attempt_id = ?").run(id);
+      database.prepare("DELETE FROM attempt_setup WHERE attempt_id = ?").run(id);
+      database.prepare("DELETE FROM attempt WHERE id = ?").run(id);
+      database.exec("COMMIT");
+      return true;
+    } catch (error) {
+      database.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
   function recordTimeoutDiagnostic(id: string, owner: string, now: number, message: string): boolean {
     timestamp(now);
     if (!message.trim()) return false;
@@ -429,8 +465,12 @@ export function openExecutionStore(path: string) {
         SUM(input) AS inputTokens, SUM(cached) AS cachedInputTokens, SUM(output) AS outputTokens
       FROM usage WHERE occurred >= ? AND occurred < ? GROUP BY role ORDER BY role
     `).all(from, to);
-    return { attempts, usage };
+    const deferred = database.prepare(`
+      SELECT id, issue_id AS issueId, reserved, deferred FROM deferred_launch
+      WHERE deferred >= ? AND deferred < ? ORDER BY deferred, id
+    `).all(from, to);
+    return { attempts, usage, deferred };
   }
 
-  return { pilotMode, setPilotMode, getAttempt, latestAttempts, attemptPaths, acquire, renew, markWorktreeReady, advance, finish, finishUnlaunched, expired, claimLaunch, claimReview, claimChecks, claimTimeoutDiagnostic, markStopUnverified, reconcileStopped, recordTimeoutDiagnostic, getTimeoutDiagnostic, blockUnrecoverableRetry, recordUsage, report, close: () => database.close() };
+  return { pilotMode, setPilotMode, getAttempt, latestAttempts, attemptPaths, acquire, renew, markWorktreeReady, advance, finish, finishUnlaunched, deferUnlaunched, expired, claimLaunch, claimReview, claimChecks, claimTimeoutDiagnostic, markStopUnverified, reconcileStopped, recordTimeoutDiagnostic, getTimeoutDiagnostic, blockUnrecoverableRetry, recordUsage, report, close: () => database.close() };
 }

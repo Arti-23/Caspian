@@ -14,6 +14,30 @@ function lease(overrides = {}) {
   };
 }
 
+test("diferir antes del lanzamiento conserva evidencia sin consumir intentos", () => {
+  const store = openExecutionStore(":memory:");
+  try {
+    for (let ordinal = 0; ordinal < 5; ordinal++) {
+      const id = "deferred-" + ordinal;
+      const reserved = store.acquire(lease({ id }));
+      assert.equal(reserved.kind, "acquired");
+      assert.equal(reserved.attempt.number, 1);
+      assert.equal(store.deferUnlaunched(id, "another-owner", 110), false);
+      assert.equal(store.deferUnlaunched(id, reserved.attempt.owner, 110), true);
+      assert.throws(() => store.acquire(lease({ id })), /cannot be reused/u);
+    }
+    assert.equal(store.report(100, 120).deferred.length, 5);
+    const acquired = store.acquire(lease());
+    assert.equal(acquired.kind, "acquired");
+    assert.equal(acquired.attempt.number, 1);
+    assert.equal(store.claimLaunch(acquired.attempt.id, acquired.attempt.owner, 111, 150), true);
+    assert.equal(store.deferUnlaunched(acquired.attempt.id, acquired.attempt.owner, 112), false);
+    assert.equal(store.getAttempt(acquired.attempt.id).status, "running");
+  } finally {
+    store.close();
+  }
+});
+
 test("una lease persiste tras reiniciar y no se reasigna hasta confirmar la parada", async () => {
   const directory = await mkdtemp(join(tmpdir(), "caspian-state-"));
   const path = join(directory, "state.sqlite");
@@ -81,7 +105,7 @@ test("recupera una integración comprobada y registra cada evento de uso una sol
       { role: "implementer", unmeasured: 0, inputTokens: 13, cachedInputTokens: 10, outputTokens: 4 },
       { role: "reviewer", unmeasured: 1, inputTokens: null, cachedInputTokens: null, outputTokens: null },
     ]);
-    assert.deepEqual(store.report(0, 100), { attempts: [], usage: [] });
+    assert.deepEqual(store.report(0, 100), { attempts: [], usage: [], deferred: [] });
   } finally { store.close(); }
 });
 

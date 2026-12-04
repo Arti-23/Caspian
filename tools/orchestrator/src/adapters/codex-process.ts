@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { release } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,6 +26,15 @@ function quoteWindowsArgument(argument: string): string {
   ) + '"';
 }
 
+function windowsEnvironment(): NodeJS.ProcessEnv {
+  const allowed = new Set([
+    "APPDATA", "CODEX_HOME", "COMSPEC", "HOMEDRIVE", "HOMEPATH", "LOCALAPPDATA",
+    "PATH", "PATHEXT", "PROGRAMDATA", "SYSTEMDRIVE", "SYSTEMROOT", "TEMP", "TMP",
+    "USERPROFILE", "WINDIR",
+  ]);
+  return Object.fromEntries(Object.entries(process.env).filter(([key]) => allowed.has(key.toUpperCase())));
+}
+
 // Callers supply trusted arguments and are responsible for admission and credential checks.
 export function runCodexProcess(
   invocation: CodexInvocation,
@@ -41,50 +51,51 @@ export function runCodexProcess(
   if (process.platform === "linux" && release().toLowerCase().includes("microsoft")) {
     return runWslCodexProcess(invocation);
   }
+  if (process.platform !== "win32") return Promise.resolve({ status: "interrupted", reason: "process-error" });
 
   return new Promise((resolve) => {
-    const windows = process.platform === "win32";
-    const executable = windows
-      ? join(process.env.SystemRoot ?? "C:/Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
-      : invocation.executable;
-    const args = windows
-      ? ["-NoProfile", "-NonInteractive", "-File", fileURLToPath(new URL("./codex-job.ps1", import.meta.url))]
-      : [...invocation.args];
+    const marker = `CASPIAN_RESULT_${randomUUID()}`;
+    const executable = join(process.env.SystemRoot ?? "C:/Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+    const args = ["-NoProfile", "-NonInteractive", "-File", fileURLToPath(new URL("./codex-job.ps1", import.meta.url))];
     const child = execFile(executable, args, {
       cwd: invocation.cwd,
-      timeout: invocation.timeoutMs,
-      signal: invocation.signal,
+      env: windowsEnvironment(),
+      timeout: Math.min(invocation.timeoutMs + 10_000, 2_147_483_647),
       killSignal: "SIGKILL",
       maxBuffer: 4 * 1024 * 1024,
       windowsHide: true,
       encoding: "utf8",
-    }, (error, stdout) => {
-      if (!error || typeof error.code === "number") {
-        const exitCode = typeof error?.code === "number" ? error.code : 0;
+    }, (error, stdout, stderr) => {
+      clearTimeout(timer);
+      invocation.signal?.removeEventListener("abort", cancel);
+      const outcome = stderr.split(/\r?\n/u).findLast((line) => line.startsWith(marker + " "))?.slice(marker.length + 1);
+      if (!error && outcome?.startsWith("exit=")) {
+        const exitCode = Number(outcome.slice(5));
         resolve({ status: "exited", exitCode, turn: readCodexTurn(stdout, exitCode) });
-        return;
-      }
-
-      const reason = error.code === "ABORT_ERR" ? "cancelled" : error.killed ? "terminated" : "process-error";
-      const finish = () => resolve({ status: "interrupted", reason });
-      if (windows && child.pid && child.exitCode === null && child.signalCode === null) {
-        child.once("close", finish);
       } else {
-        finish();
+        const reason = !error && (outcome === "cancelled" || outcome === "terminated") ? outcome : "process-error";
+        resolve({ status: "interrupted", reason });
       }
     });
 
-    if (windows) {
-      const request = JSON.stringify({
-        executable: invocation.executable,
-        commandLine: invocation.args.map(quoteWindowsArgument).join(" "),
-      });
-      child.stdin?.on("error", () => {
-        // The process callback reports startup failure or cancellation.
-      });
-      child.stdin?.end(Buffer.from(request).toString("base64"));
-    } else {
-      child.stdin?.end();
-    }
+    const request = JSON.stringify({
+      marker,
+      commandLine: [invocation.executable, ...invocation.args].map(quoteWindowsArgument).join(" "),
+    });
+    child.stdin?.on("error", () => {
+      // The process callback reports startup failure or cancellation.
+    });
+    child.stdin?.write(Buffer.from(request).toString("base64") + "\n");
+    let stopRequested = false;
+    const stop = (cause: "cancelled" | "terminated") => {
+      if (!stopRequested) {
+        stopRequested = true;
+        child.stdin?.end(cause + "\n");
+      }
+    };
+    const cancel = () => stop("cancelled");
+    const timer = setTimeout(() => stop("terminated"), invocation.timeoutMs);
+    invocation.signal?.addEventListener("abort", cancel, { once: true });
+    if (invocation.signal?.aborted) cancel();
   });
 }

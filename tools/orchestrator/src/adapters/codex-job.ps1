@@ -1,11 +1,19 @@
 $ErrorActionPreference = 'Stop'
+$marker = $null
+
 try {
-  $request = [Convert]::FromBase64String([Console]::In.ReadToEnd())
+  $request = [Convert]::FromBase64String([Console]::In.ReadLine())
   $invocation = [Text.Encoding]::UTF8.GetString($request) | ConvertFrom-Json
+  $marker = [string]$invocation.marker
+
   Add-Type -TypeDefinition @'
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 public static class CodexProcessJob {
     [StructLayout(LayoutKind.Sequential)]
@@ -25,6 +33,34 @@ public static class CodexProcessJob {
         public UIntPtr ProcessMemory, JobMemory, PeakProcessMemory, PeakJobMemory;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Accounting {
+        public long UserTime, KernelTime, PeriodUserTime, PeriodKernelTime;
+        public uint Faults, TotalProcesses, ActiveProcesses, TerminatedProcesses;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SecurityAttributes {
+        public int Size;
+        public IntPtr Descriptor;
+        public bool Inherit;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct StartupInfo {
+        public int Size;
+        public IntPtr Reserved, Desktop, Title;
+        public uint X, Y, Width, Height, Columns, Rows, FillAttribute, Flags;
+        public ushort ShowWindow, ReservedSize;
+        public IntPtr ReservedBytes, StandardInput, StandardOutput, StandardError;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ProcessInfo {
+        public IntPtr Process, Thread;
+        public uint ProcessId, ThreadId;
+    }
+
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern IntPtr CreateJobObject(IntPtr attributes, string name);
 
@@ -33,34 +69,123 @@ public static class CodexProcessJob {
         IntPtr job, int informationClass, ref ExtendedLimits limits, int length);
 
     [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool QueryInformationJobObject(
+        IntPtr job, int informationClass, out Accounting accounting, int length, IntPtr returned);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
 
-    [DllImport("kernel32.dll")]
-    private static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool TerminateJobObject(IntPtr job, uint code);
 
-    public static void ContainCurrentProcess() {
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool TerminateProcess(IntPtr process, uint code);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr GetStdHandle(int descriptor);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateFile(string path, uint access, uint sharing,
+        ref SecurityAttributes security, uint disposition, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool CreateProcess(string application, StringBuilder commandLine,
+        IntPtr processAttributes, IntPtr threadAttributes, bool inheritHandles, uint flags,
+        IntPtr environment, string directory, ref StartupInfo startup, out ProcessInfo process);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint ResumeThread(IntPtr thread);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetExitCodeProcess(IntPtr process, out uint exitCode);
+
+    private static void Require(bool success) {
+        if (!success) throw new Win32Exception();
+    }
+
+    private static void StopAndVerify(IntPtr job) {
+        Require(TerminateJobObject(job, 1));
+        var watch = Stopwatch.StartNew();
+        while (true) {
+            Accounting accounting;
+            Require(QueryInformationJobObject(job, 1, out accounting, Marshal.SizeOf(typeof(Accounting)), IntPtr.Zero));
+            if (accounting.ActiveProcesses == 0) return;
+            if (watch.ElapsedMilliseconds >= 3000) throw new TimeoutException("The Codex job is not empty.");
+            Thread.Sleep(10);
+        }
+    }
+
+    public static string Run(string commandLine) {
+        var stop = Task.Run(() => Console.In.ReadLine());
         IntPtr job = CreateJobObject(IntPtr.Zero, null);
-        if (job == IntPtr.Zero) throw new Win32Exception();
-        ExtendedLimits limits = new ExtendedLimits();
-        limits.Basic.Flags = 0x2000; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-        if (!SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf(limits)))
-            throw new Win32Exception();
-        if (!AssignProcessToJobObject(job, GetCurrentProcess()))
-            throw new Win32Exception();
-        // Windows closes this non-inheritable handle when the launcher exits.
+        Require(job != IntPtr.Zero);
+        IntPtr input = new IntPtr(-1);
+        var child = new ProcessInfo();
+        try {
+            var limits = new ExtendedLimits();
+            limits.Basic.Flags = 0x2000; // Kill on close if the supervisor exits unexpectedly.
+            Require(SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf(limits)));
+            if (stop.IsCompleted) return stop.Result ?? "process-error";
+
+            var attributes = new SecurityAttributes();
+            attributes.Size = Marshal.SizeOf(attributes);
+            attributes.Inherit = true;
+            input = CreateFile("NUL", 0x80000000, 3, ref attributes, 3, 0, IntPtr.Zero);
+            Require(input != new IntPtr(-1));
+
+            var startup = new StartupInfo();
+            startup.Size = Marshal.SizeOf(startup);
+            startup.Flags = 0x100; // STARTF_USESTDHANDLES
+            startup.StandardInput = input;
+            startup.StandardOutput = GetStdHandle(-11);
+            startup.StandardError = GetStdHandle(-12);
+            Require(CreateProcess(null, new StringBuilder(commandLine), IntPtr.Zero, IntPtr.Zero,
+                true, 0x4, IntPtr.Zero, null, ref startup, out child)); // CREATE_SUSPENDED
+            if (!AssignProcessToJobObject(job, child.Process)) {
+                int error = Marshal.GetLastWin32Error();
+                TerminateProcess(child.Process, 1);
+                WaitForSingleObject(child.Process, 3000);
+                throw new Win32Exception(error);
+            }
+
+            if (!stop.IsCompleted) Require(ResumeThread(child.Thread) != uint.MaxValue);
+            while (!stop.IsCompleted) {
+                uint waited = WaitForSingleObject(child.Process, 20);
+                if (waited == 0) {
+                    uint code;
+                    Require(GetExitCodeProcess(child.Process, out code));
+                    StopAndVerify(job);
+                    return "exit=" + unchecked((int)code);
+                }
+                Require(waited == 258); // WAIT_TIMEOUT
+            }
+
+            StopAndVerify(job);
+            return stop.Result ?? "process-error";
+        } finally {
+            if (child.Thread != IntPtr.Zero) CloseHandle(child.Thread);
+            if (child.Process != IntPtr.Zero) CloseHandle(child.Process);
+            if (input != new IntPtr(-1)) CloseHandle(input);
+            CloseHandle(job);
+        }
     }
 }
 '@
-  [CodexProcessJob]::ContainCurrentProcess()
 
-  $startup = New-Object System.Diagnostics.ProcessStartInfo
-  $startup.FileName = $invocation.executable
-  $startup.Arguments = $invocation.commandLine
-  $startup.UseShellExecute = $false
-  $process = [System.Diagnostics.Process]::Start($startup)
-  $process.WaitForExit()
-  exit $process.ExitCode
+  $outcome = [CodexProcessJob]::Run([string]$invocation.commandLine)
+  [Console]::Error.WriteLine()
+  [Console]::Error.WriteLine("$marker $outcome")
+  exit 0
 } catch {
-  [Console]::Error.WriteLine($_.Exception.Message)
-  exit 125
+  if ($marker) {
+    [Console]::Error.WriteLine()
+    [Console]::Error.WriteLine("$marker process-error")
+  }
+  exit 1
 }

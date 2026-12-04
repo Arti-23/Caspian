@@ -43,7 +43,7 @@ test("dry-run omite el proceso incluso cuando el ejecutable no existe", async ()
   assert.deepEqual(result, { status: "dry-run" });
 });
 
-test("lee JSONL de un proceso local y conserva su código de salida", async () => {
+test("lee JSONL de un proceso local y conserva su código de salida", { skip: !supportsProcessTree }, async () => {
   const program = 'console.log(JSON.stringify({type:"turn.completed",usage:{input_tokens:3,cached_input_tokens:2,output_tokens:1}}))';
   const result = await runCodexProcess(invocation(program), { dryRun: false });
   assert.deepEqual(result, {
@@ -57,7 +57,27 @@ test("lee JSONL de un proceso local y conserva su código de salida", async () =
   });
 });
 
-test("termina un proceso al vencer el timeout y permite cancelar", async () => {
+test("distingue un ejecutable ausente de una salida legítima con código 125", { skip: !supportsProcessTree }, async () => {
+  const missing = await runCodexProcess(invocation("", { executable: "caspian-nonexistent-fixture" }), { dryRun: false });
+  assert.deepEqual(missing, { status: "interrupted", reason: "process-error" });
+  const failed = await runCodexProcess(invocation("process.exit(125)"), { dryRun: false });
+  assert.deepEqual(failed, { status: "exited", exitCode: 125, turn: { status: "failed" } });
+});
+
+test("el entorno del agente excluye credenciales del coordinador", { skip: !supportsProcessTree }, async () => {
+  const prior = process.env.CASPIAN_COORDINATOR_CREDENTIAL_PROBE;
+  process.env.CASPIAN_COORDINATOR_CREDENTIAL_PROBE = "synthetic";
+  try {
+    const program = 'if (process.env.CASPIAN_COORDINATOR_CREDENTIAL_PROBE) process.exit(17)';
+    const result = await runCodexProcess(invocation(program), { dryRun: false });
+    assert.deepEqual(result, { status: "exited", exitCode: 0, turn: { status: "unmeasured" } });
+  } finally {
+    if (prior === undefined) delete process.env.CASPIAN_COORDINATOR_CREDENTIAL_PROBE;
+    else process.env.CASPIAN_COORDINATOR_CREDENTIAL_PROBE = prior;
+  }
+});
+
+test("termina un proceso al vencer el timeout y permite cancelar", { skip: !supportsProcessTree }, async () => {
   const program = "setInterval(() => {}, 10000)";
   const timed = await runCodexProcess(invocation(program, { timeoutMs: 100 }), { dryRun: false });
   assert.deepEqual(timed, { status: "interrupted", reason: "terminated" });
@@ -66,6 +86,12 @@ test("termina un proceso al vencer el timeout y permite cancelar", async () => {
   const running = runCodexProcess(invocation(program, { signal: controller.signal }), { dryRun: false });
   controller.abort();
   assert.deepEqual(await running, { status: "interrupted", reason: "cancelled" });
+});
+
+test("requiere un mecanismo soportado de contención para ejecutar agentes", { skip: supportsProcessTree }, async () => {
+  assert.deepEqual(await runCodexProcess(invocation("process.exit(0)"), { dryRun: false }), {
+    status: "interrupted", reason: "process-error",
+  });
 });
 
 for (const reason of ["cancelled", "terminated"]) {

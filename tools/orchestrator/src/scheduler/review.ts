@@ -82,6 +82,7 @@ export async function reviewCandidate(options: Options): Promise<Review | undefi
 
 type ValidationOptions = Options & {
   // Supplied by the coordinator's isolated check runner.
+  checkTimeoutMs?: number;
   runChecks: (candidate: { worktree: string; sha: string }, signal?: AbortSignal) =>
     Promise<{ outcome: "passed" | "failed"; detail: string } | { outcome: "stop-unverified" }>;
 };
@@ -97,17 +98,34 @@ export async function reviewAndCheckCandidate(options: ValidationOptions) {
     : await reviewCandidate(options);
   if (review?.verdict !== "pass") return;
   const attempt = store.getAttempt(attemptId);
-  if (!attempt || attempt.owner !== owner || attempt.status !== "reviewing" || attempt.headSha !== review.sha ||
+  if (!attempt || attempt.owner !== owner || attempt.status !== "reviewing" || attempt.error || attempt.headSha !== review.sha ||
     attempt.review !== review.reference || attempt.expires <= now() || signal?.aborted || !options.allowReviewer() ||
     worktrees.refreshDevelop() !== review.base ||
     worktrees.cleanReviewHead(Number(review.issue), attempt.worktree, review.base) !== review.sha) return;
-  const checks = await options.runChecks({ worktree: attempt.worktree, sha: review.sha }, signal);
+  const checkTimeoutMs = options.checkTimeoutMs ?? options.timeoutMs;
+  if (!Number.isSafeInteger(checkTimeoutMs) || checkTimeoutMs < 1 || checkTimeoutMs > 2_147_483_647 - 10_000) {
+    throw new RangeError("Checks require a valid timeout");
+  }
+  const started = now();
+  if (!store.claimChecks(attemptId, owner, review.sha, started, started + checkTimeoutMs + 10_000)) return;
+  const deadline = AbortSignal.timeout(checkTimeoutMs);
+  const checkSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  let checks: Awaited<ReturnType<ValidationOptions["runChecks"]>>;
+  try {
+    checks = await options.runChecks({ worktree: attempt.worktree, sha: review.sha }, checkSignal);
+  } catch {
+    store.markStopUnverified(attemptId, owner);
+    return;
+  }
   if (checks.outcome === "stop-unverified") {
     store.markStopUnverified(attemptId, owner);
     return;
   }
-  if (signal?.aborted || worktrees.refreshDevelop() !== review.base ||
-    worktrees.cleanReviewHead(Number(review.issue), attempt.worktree, review.base) !== review.sha) return;
+  if (checkSignal.aborted || worktrees.refreshDevelop() !== review.base ||
+    worktrees.cleanReviewHead(Number(review.issue), attempt.worktree, review.base) !== review.sha) {
+    store.finish(attemptId, owner, now(), signal?.aborted ? "paused" : "blocked", { error: "Checks stopped or candidate moved" });
+    return;
+  }
   const recorded = store.advance(attemptId, owner, now(), "checks", {
     headSha: review.sha, review: review.reference, checks,
   });

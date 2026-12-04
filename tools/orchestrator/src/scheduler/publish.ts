@@ -69,7 +69,13 @@ export async function finalizePublishedAttempt(options: FinalizeOptions): Promis
     (attempt.status !== "checks" && attempt.status !== "merged")) return false;
   const sha = attempt.headSha;
   const checks = await options.remoteChecks(worktrees.repository, sha);
-  if (checks !== "passed" || !worktrees.containsIntegratedCommit(sha, worktrees.refreshDevelop())) return false;
+  if (checks === "pending" || !worktrees.containsIntegratedCommit(sha, worktrees.refreshDevelop())) return false;
+  if (checks === "failed") {
+    if (attempt.status === "checks") store.finish(attemptId, owner, (options.clock ?? Date.now)(), "blocked", {
+      headSha: sha, error: "Remote CI failed for the published candidate",
+    });
+    return false;
+  }
   if (attempt.status !== "merged" &&
     !store.finish(attemptId, owner, (options.clock ?? Date.now)(), "merged", { headSha: sha })) return false;
   await options.closeIssue(worktrees.repository, attempt.issueId, sha);

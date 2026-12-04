@@ -31,5 +31,6 @@ export async function deliverAttempt(options: Options) {
     remoteChecks: (repository, sha) => readDevelopChecks(options.getGithub, repository, sha, options.workflowFile),
     closeIssue: backlog.closeCompleted,
   });
-  return closed ? "completed" : "awaiting-ci";
+  if (closed) return "completed";
+  return store.getAttempt(attemptId)?.status === "blocked" ? "blocked" : "awaiting-ci";
 }

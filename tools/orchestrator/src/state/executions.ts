@@ -121,6 +121,9 @@ export function openExecutionStore(path: string) {
     CREATE TABLE IF NOT EXISTS review_launch (
       attempt_id TEXT PRIMARY KEY REFERENCES attempt(id)
     );
+    CREATE TABLE IF NOT EXISTS check_launch (
+      attempt_id TEXT PRIMARY KEY REFERENCES attempt(id)
+    );
     CREATE TABLE IF NOT EXISTS timeout_diagnostic (
       attempt_id TEXT PRIMARY KEY REFERENCES attempt(id),
       recorded INTEGER NOT NULL,
@@ -320,6 +323,18 @@ export function openExecutionStore(path: string) {
     `).run(id, owner, now, requiredUntil, headSha).changes === 1;
   }
 
+  function claimChecks(id: string, owner: string, headSha: string, now: number, requiredUntil: number): boolean {
+    duration(now, requiredUntil);
+    return database.prepare(`
+      INSERT INTO check_launch (attempt_id)
+      SELECT id FROM attempt
+      WHERE id = ? AND owner = ? AND status = 'reviewing' AND started <= ?
+        AND expires > ? AND ended IS NULL AND head_sha = ? AND review IS NOT NULL AND error IS NULL
+        AND NOT EXISTS (SELECT 1 FROM attempt_setup WHERE attempt_id = attempt.id AND ready IS NULL)
+      ON CONFLICT (attempt_id) DO NOTHING
+    `).run(id, owner, now, requiredUntil, headSha).changes === 1;
+  }
+
   function finishUnlaunched(id: string, owner: string, now: number, status: "paused" | "blocked", error: string): boolean {
     timestamp(now);
     return database.prepare(`
@@ -399,5 +414,5 @@ export function openExecutionStore(path: string) {
     return { attempts, usage };
   }
 
-  return { getAttempt, latestAttempts, attemptPaths, acquire, renew, markWorktreeReady, advance, finish, finishUnlaunched, expired, claimLaunch, claimReview, claimTimeoutDiagnostic, markStopUnverified, reconcileStopped, recordTimeoutDiagnostic, getTimeoutDiagnostic, blockUnrecoverableRetry, recordUsage, report, close: () => database.close() };
+  return { getAttempt, latestAttempts, attemptPaths, acquire, renew, markWorktreeReady, advance, finish, finishUnlaunched, expired, claimLaunch, claimReview, claimChecks, claimTimeoutDiagnostic, markStopUnverified, reconcileStopped, recordTimeoutDiagnostic, getTimeoutDiagnostic, blockUnrecoverableRetry, recordUsage, report, close: () => database.close() };
 }

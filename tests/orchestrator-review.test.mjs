@@ -59,6 +59,25 @@ test("la revisión ejecuta una sesión de solo lectura y fija el resultado al ca
       else assert.equal(store.getAttempt(scenario).status, "blocked");
     }
     assert.equal(calls, 3);
+    const id = "unverified-check";
+    assert.equal(store.acquire({
+      id, owner, issueId: "12", worktree: process.cwd(), baseSha: base,
+      now: 1, expires: 30_000, paths: ["tools"],
+    }).kind, "acquired");
+    assert.equal(store.advance(id, owner, 2, "reviewing", {
+      headSha: candidate, review: '{"verdict":"pass","summary":"Persisted review"}',
+    }), true);
+    let launches = 0;
+    const checksOptions = {
+      store, owner, attemptId: id, timeoutMs: 1_000, allowReviewer: () => true, clock: () => 3,
+      worktrees: { repository: repo, refreshDevelop: () => base, cleanReviewHead: () => candidate },
+      runChecks: async () => { launches += 1; return { outcome: "stop-unverified" }; },
+    };
+    await Promise.all([reviewAndCheckCandidate(checksOptions), reviewAndCheckCandidate(checksOptions)]);
+    await reviewAndCheckCandidate(checksOptions);
+    assert.equal(launches, 1);
+    assert.equal(store.getAttempt(id).ended, null);
+    assert.match(store.getAttempt(id).error, /could not be verified/u);
   } finally {
     store.close();
   }

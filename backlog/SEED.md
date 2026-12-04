@@ -49,7 +49,7 @@ Se mantienen los IDs y las dependencias originales. Se prioriza la infraestructu
 | Orden | Issue y estado | Criterio pendiente y validación |
 |---|---|---|
 | P0 | BOOT-01 · bloqueada parcialmente | Checkout de `Arti-23/Caspian` confirmado en `e5ac98d`. El turno efímero de solo lectura con ChatGPT emitió contadores. Falta verificar Docker operativo. |
-| P0 | SEC-01 · propuesta disponible | Confirmar el repositorio, identidades y permisos efectivos. Aprobación humana de controles y revisión independiente. |
+| P0 | SEC-01 · instalaciones y tokens verificados | Las dos Apps emitieron tokens restringidos a Caspian. GitHub registra el issue cerrado. La validación sintética de permisos y aislamiento de credenciales sigue pendiente. |
 | P0 | AUTO-01 · implementación parcial | Un proceso descendiente sintético seguía vivo después de que el adaptador devolvió `cancelled` en Windows. Corregir y verificar el cierre del árbol en cancelación y timeout. Integrar y probar el lanzamiento de Codex con permisos aprobados. [Evidencia local](../docs/engineering/autonomy-audit.md#verificación-de-seguimiento) |
 | P0 | CI-01 · pendiente de SEC-01 | Añadir CI con lint, typecheck, unit y build. Probar en un repositorio autorizado que un check fallido impide merge. Workflow y protecciones requieren aprobación humana. |
 | P0 | AUTO-02 · pendiente de AUTO-01 | Persistir intentos, leases, errores y evidencia. Probar restart, reconciliación idempotente y reporte diario con datos sintéticos. |

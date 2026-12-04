@@ -83,12 +83,22 @@ test("recupera una integración comprobada y registra cada evento de uso una sol
   } finally { store.close(); }
 });
 
-test("aplica la capacidad y el límite de intentos al confirmar leases", () => {
+test("aplica la capacidad y el límite de intentos al confirmar leases", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "caspian-worktrees-"));
+  const first = join(directory, "first");
+  const second = join(directory, "second");
   const store = openExecutionStore(":memory:");
   try {
+    const git = (args, cwd = directory) => execFileSync("git", args, { cwd, stdio: "pipe" });
+    git(["init", "--quiet"]);
+    git(["-c", "user.name=Caspian", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "--quiet", "-m", "Synthetic"]);
+    git(["worktree", "add", "--quiet", "--detach", first]);
+    git(["worktree", "add", "--quiet", "--detach", second]);
     assert.equal(store.acquire(lease()).kind, "acquired");
-    assert.equal(store.acquire(lease({ id: "other-1", issueId: "OTHER", worktree: join(process.cwd(), "tests") })).kind, "acquired");
-    const third = lease({ id: "third-1", issueId: "THIRD", worktree: join(process.cwd(), "tools") });
+    const other = lease({ id: "other-1", issueId: "OTHER", worktree: first });
+    assert.equal(store.acquire({ ...other, worktree: join(process.cwd(), "tests") }).kind, "busy");
+    assert.equal(store.acquire(other).kind, "acquired");
+    const third = lease({ id: "third-1", issueId: "THIRD", worktree: second });
     assert.equal(store.acquire(third).kind, "busy");
     assert.equal(store.finish("other-1", "coordinator-1", 130, "paused"), true);
     assert.equal(store.acquire(third).kind, "acquired");
@@ -102,7 +112,10 @@ test("aplica la capacidad y el límite de intentos al confirmar leases", () => {
     assert.deepEqual(store.latestAttempts().map(row => [row.issueId, row.number, row.status]), [
       ["AUTO-02", 4, "failed"], ["OTHER", 1, "paused"], ["THIRD", 1, "running"],
     ]);
-  } finally { store.close(); }
+  } finally {
+    store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test("una integración comprobada sin evidencia local queda bloqueada y no se repite", () => {

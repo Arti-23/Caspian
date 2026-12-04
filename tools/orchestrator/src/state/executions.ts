@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { realpathSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -61,6 +62,12 @@ function canonicalWorktree(location: string, allowMissing: boolean): string {
   try {
     path = realpathSync.native(path);
     if (!statSync(path).isDirectory()) throw new TypeError("A lease requires a worktree directory");
+    const env = { ...process.env };
+    for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_CEILING_DIRECTORIES"]) delete env[name];
+    const root = execFileSync("git", ["rev-parse", "--show-toplevel"], {
+      cwd: path, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 5_000,
+    }).replace(/\r?\n$/u, "");
+    path = realpathSync.native(root);
   } catch (error) {
     if (!allowMissing || (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }

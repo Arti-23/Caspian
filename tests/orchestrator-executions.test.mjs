@@ -58,7 +58,9 @@ test("recupera una integración comprobada y registra cada evento de uso una sol
   try {
     assert.equal(store.acquire(lease()).kind, "acquired");
     assert.equal(store.finish("attempt-1", "coordinator-1", 120, "merged"), false);
-    assert.equal(store.advance("attempt-1", "coordinator-1", 120, "reviewing", { headSha: "synthetic-head" }), true);
+    assert.equal(store.advance("attempt-1", "coordinator-1", 120, "reviewing", { review: "pass" }), false);
+    assert.equal(store.finish("attempt-1", "coordinator-1", 120, "failed", { review: "pass" }), false);
+    assert.equal(store.advance("attempt-1", "coordinator-1", 120, "reviewing", { headSha: "synthetic-head", review: "pass" }), true);
     assert.equal(store.advance("attempt-1", "coordinator-1", 130, "checks", {
       headSha: "synthetic-head", checks: { outcome: "passed", detail: "lint: exit 0" },
     }), true);

@@ -184,6 +184,7 @@ export function openExecutionStore(path: string) {
   function advance(id: string, owner: string, now: number, phase: Exclude<Phase, "running">, evidence: Evidence & CheckEvidence = {}): boolean {
     timestamp(now);
     const head = evidence.headSha ?? null;
+    if (evidence.review != null && !head) return false;
     if (evidence.checks && (phase !== "checks" || !head || !evidence.checks.detail.trim())) return false;
     return database.prepare(`
       UPDATE attempt SET status = ?, head_sha = COALESCE(?, head_sha),
@@ -200,6 +201,7 @@ export function openExecutionStore(path: string) {
   function finish(id: string, owner: string, now: number, status: Outcome, evidence: Evidence = {}): boolean {
     timestamp(now);
     const head = evidence.headSha ?? null;
+    if (evidence.review != null && !head) return false;
     return database.prepare(`
       UPDATE attempt SET status = ?, ended = ?, head_sha = COALESCE(?, head_sha),
         review = COALESCE(?, review), error = ?

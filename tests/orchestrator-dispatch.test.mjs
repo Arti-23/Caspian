@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -98,13 +98,14 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
     const executionStore = openExecutionStore(":memory:");
     try {
       const modes = [];
-      const result = await dispatchAndExecute({
+      const options = {
         backlog, worktrees: { ...worktrees, refreshDevelop: worktrees.developSha },
         store: executionStore, scopes: new Map([[4, scopes.get(4)]]),
         owner: "coordinator", clock: () => 1, leaseMs: 30_000, executable: "synthetic",
         timeoutMs: 1000, diagnosticTimeoutMs: 1000, allowWorkers: () => true,
         promptFor: () => "Implementación sintética",
-        run: async ({ args }) => {
+        verifyRetry: (_, message) => message === "Informe sintético",
+        run: async ({ args, cwd }) => {
           const mode = args[args.indexOf("--sandbox") + 1];
           assert.equal(args[args.indexOf("--model") + 1], "gpt-6.2-sol");
           assert.ok(args.includes(mode === "workspace-write" ? 'model_reasoning_effort="medium"' : 'model_reasoning_effort="high"'));
@@ -113,17 +114,40 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
             assert.ok(args.at(-1).includes("Implementación sintética"));
           }
           modes.push(mode);
-          return mode === "workspace-write"
-            ? { status: "interrupted", reason: "terminated" }
-            : { status: "exited", exitCode: 0, turn: { status: "unmeasured" } };
+          if (mode === "workspace-write") {
+            await writeFile(join(cwd, "partial.txt"), "avance sintético");
+            return { status: "interrupted", reason: "terminated" };
+          }
+          return { status: "exited", exitCode: 0, turn: {
+            status: "completed", message: "Informe sintético",
+            usage: { inputTokens: 2, cachedInputTokens: 0, outputTokens: 1 },
+          } };
         },
-      });
+      };
+      const result = await dispatchAndExecute(options);
       const [{ attempt }] = result.assignments;
       assert.deepEqual(modes, ["workspace-write", "read-only"]);
-      assert.equal(executionStore.getAttempt(attempt.id).status, "blocked");
+      assert.equal(executionStore.getAttempt(attempt.id).status, "failed");
+      assert.throws(() => worktrees.resume(5, attempt.worktree, attempt.baseSha), /outside/u);
+      assert.throws(() => worktrees.resume(4, attempt.worktree, "0".repeat(40)), /reconciled/u);
       assert.deepEqual(result.outcomes, [{
         status: "fulfilled", value: { issue: 4, status: "terminated", recorded: true },
       }]);
+      const next = await dispatchAndExecute({
+        ...options, clock: () => 2,
+        run: async ({ args, cwd }) => {
+          assert.equal(cwd, attempt.worktree);
+          assert.equal(await readFile(join(cwd, "partial.txt"), "utf8"), "avance sintético");
+          assert.match(args.at(-1), /Informe sintético/u);
+          return { status: "exited", exitCode: 0, turn: {
+            status: "completed", usage: { inputTokens: 2, cachedInputTokens: 0, outputTokens: 1 },
+          } };
+        },
+      });
+      const [{ attempt: retried }] = next.assignments;
+      assert.equal(retried.number, 2);
+      assert.equal(executionStore.getAttempt(retried.id).status, "reviewing");
+      await rm(join(retried.worktree, "partial.txt"));
       worktrees.removeUnused(attempt.worktree, 4, attempt.id);
     } finally {
       executionStore.close();

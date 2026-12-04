@@ -20,6 +20,7 @@ type Lease = {
   expires: number;
   paths?: readonly string[];
   pendingWorktree?: boolean;
+  previousAttemptId?: string;
 };
 
 type Attempt = {
@@ -189,7 +190,8 @@ export function openExecutionStore(path: string) {
         const collision = activePaths.length > 0 && (requestedPaths.length === 0 || activePaths.some(({ path }) =>
           typeof path !== "string" || requestedPaths.some((requested) => overlaps(requested, path)),
         ));
-        if (latest?.ended === null || capacity?.occupied !== 0 || Number(capacity.active) >= maxConcurrent || collision) {
+        if ((lease.previousAttemptId !== undefined && latest?.id !== lease.previousAttemptId) ||
+          latest?.ended === null || capacity?.occupied !== 0 || Number(capacity.active) >= maxConcurrent || collision) {
           // Expiry is not proof that a prior process has stopped.
           result = { kind: "busy" };
         } else if (latest?.status === "merged" || latest?.status === "blocked" || latest?.status === "paused") {
@@ -331,6 +333,15 @@ export function openExecutionStore(path: string) {
     return row && { recorded: row.recorded, message: row.message };
   }
 
+  function blockUnrecoverableRetry(id: string, error: string): boolean {
+    return database.prepare(`
+      UPDATE attempt SET status = 'blocked', error = ?
+      WHERE id = ? AND status = 'failed' AND ended IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM attempt AS newer WHERE newer.issue_id = attempt.issue_id
+          AND newer.ordinal > attempt.ordinal)
+    `).run(error, id).changes === 1;
+  }
+
   // undefined means integration is unverified. null means the candidate is verified absent.
   function reconcileStopped(id: string, now: number, confirmation: string, verifiedIntegratedSha?: string | null): boolean {
     timestamp(now);
@@ -373,5 +384,5 @@ export function openExecutionStore(path: string) {
     return { attempts, usage };
   }
 
-  return { getAttempt, latestAttempts, attemptPaths, acquire, renew, markWorktreeReady, advance, finish, finishUnlaunched, expired, claimLaunch, claimTimeoutDiagnostic, markStopUnverified, reconcileStopped, recordTimeoutDiagnostic, getTimeoutDiagnostic, recordUsage, report, close: () => database.close() };
+  return { getAttempt, latestAttempts, attemptPaths, acquire, renew, markWorktreeReady, advance, finish, finishUnlaunched, expired, claimLaunch, claimTimeoutDiagnostic, markStopUnverified, reconcileStopped, recordTimeoutDiagnostic, getTimeoutDiagnostic, blockUnrecoverableRetry, recordUsage, report, close: () => database.close() };
 }

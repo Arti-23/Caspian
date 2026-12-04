@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { BacklogIssue, createGithubBacklog } from "../adapters/github-backlog.ts";
 import type { createGitWorktrees } from "../adapters/git-worktrees.ts";
 import type { openExecutionStore } from "../state/executions.ts";
-import { selectIssues, type ScheduledIssue } from "./select.ts";
+import { normalizeScope, selectIssues, type ScheduledIssue } from "./select.ts";
 
 type Prerequisite = { issue: number; backlogId: string };
 type IssueScope = {
@@ -26,6 +26,7 @@ type DispatchOptions = {
 type Assignment = {
   issue: number;
   attempt: NonNullable<ReturnType<Store["getAttempt"]>>;
+  priorDiagnostic?: string;
 };
 
 type DispatchResult = {
@@ -142,17 +143,38 @@ export async function dispatchReady(options: DispatchOptions): Promise<DispatchR
     const issue = Number(issueId);
     const scope = options.scopes.get(issue)!;
     const id = randomUUID();
+    const previous = latest.get(issueId);
+    const diagnostic = previous?.status === "failed" && options.store.getTimeoutDiagnostic(previous.id);
+    let resumed: string | undefined;
+    if (previous && diagnostic) {
+      try {
+        if (previous.baseSha !== base || JSON.stringify(options.store.attemptPaths(previous.id)) !==
+          JSON.stringify([...new Set(normalizeScope(scope.paths))].sort())) {
+          throw new Error("Previous attempt base or scope changed");
+        }
+        resumed = options.worktrees.resume(issue, previous.worktree, base);
+      } catch {
+        options.store.blockUnrecoverableRetry(previous.id, "Preserved worktree requires reconciliation before retry");
+        output.failures.push({ issue, stage: "worktree" });
+        continue;
+      }
+    }
     let result: ReturnType<Store["acquire"]> | undefined;
     try {
       const now = clock();
       result = options.store.acquire({
-        id, issueId, owner: options.owner, worktree: options.worktrees.plannedPath(issue, id), baseSha: base,
-        now, expires: now + options.leaseMs, paths: scope.paths, pendingWorktree: true,
+        id, issueId, owner: options.owner, worktree: resumed ?? options.worktrees.plannedPath(issue, id), baseSha: base,
+        now, expires: now + options.leaseMs, paths: scope.paths, pendingWorktree: !resumed,
+        previousAttemptId: resumed ? previous?.id : undefined,
       });
     } catch {
       output.failures.push({ issue, stage: "lease" });
     }
     if (result?.kind !== "acquired") continue;
+    if (resumed && diagnostic) {
+      output.assignments.push({ issue, attempt: result.attempt, priorDiagnostic: diagnostic.message });
+      continue;
+    }
     let worktree: string;
     try {
       worktree = options.worktrees.create(issue, id, base);

@@ -128,6 +128,29 @@ export function createGitWorktrees(options: WorktreeOptions) {
     return realpathSync.native(path);
   }
 
+  function resume(issue: number, previousPath: string, base: string): string {
+    const location = realpathSync.native(previousPath);
+    if (dirname(location) !== root || !new RegExp("^issue-" + issue + "-[a-f0-9-]{36}$", "u").test(
+      location.slice(root.length + 1),
+    )) {
+      throw new Error("Previous worktree is outside the assigned issue root");
+    }
+    const registered = git(["worktree", "list", "--porcelain", "-z"]).split("\0")
+      .filter((field) => field.startsWith("worktree "))
+      .some((field) => {
+        try {
+          return realpathSync.native(field.slice(9)) === location;
+        } catch {
+          return false;
+        }
+      });
+    const head = registered && git(["--no-replace-objects", "-C", location, "rev-parse", "--verify", "HEAD"]);
+    if (developSha() !== base || !head || !containsIntegratedCommit(base, head)) {
+      throw new Error("Previous worktree must be reconciled against develop");
+    }
+    return location;
+  }
+
   function removeUnused(path: string, issue: number, id: string): void {
     const expected = plannedPath(issue, id);
     const actual = realpathSync.native(path);
@@ -138,5 +161,5 @@ export function createGitWorktrees(options: WorktreeOptions) {
     git(["worktree", "remove", actual]);
   }
 
-  return { repository: options.repository.toLowerCase(), developSha, refreshDevelop, containsIntegratedCommit, plannedPath, create, removeUnused, publisher };
+  return { repository: options.repository.toLowerCase(), developSha, refreshDevelop, containsIntegratedCommit, plannedPath, create, resume, removeUnused, publisher };
 }

@@ -143,13 +143,24 @@ export async function dispatchReady(options: DispatchOptions): Promise<DispatchR
       continue;
     }
     try {
-      const ready = options.store.markWorktreeReady(id, options.owner, clock(), worktree);
-      const attempt = ready ? options.store.getAttempt(id) : undefined;
-      if (attempt) output.assignments.push({ issue, attempt });
-      else output.failures.push({ issue, stage: "lease" });
+      options.store.markWorktreeReady(id, options.owner, clock(), worktree);
     } catch {
-      output.failures.push({ issue, stage: "lease" });
+      // Re-read the durable state before deciding whether the write committed.
     }
+    try {
+      const attempt = options.store.getAttempt(id);
+      const now = clock();
+      if (attempt?.owner === options.owner && attempt.ended === null && now < attempt.expires) {
+        if (attempt.setupPending === 0) {
+          output.assignments.push({ issue, attempt });
+          continue;
+        }
+        options.store.finish(id, options.owner, now, "failed", { error: "Worktree readiness could not be recorded" });
+      }
+    } catch {
+      // Recovery keeps the lease if the durable result cannot be verified.
+    }
+    output.failures.push({ issue, stage: "lease" });
   }
   return output;
 }

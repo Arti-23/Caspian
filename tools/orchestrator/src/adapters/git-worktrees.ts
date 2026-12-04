@@ -33,7 +33,7 @@ export function createGitWorktrees(options: WorktreeOptions) {
   }
 
   function refreshDevelop(): string {
-    const configuration = git(["config", "--local", "--name-only", "--list"]).split(/\r?\n/u);
+    const configuration = git(["config", "--includes", "--name-only", "--list"]).split(/\r?\n/u);
     if (configuration.some((name) => /^(?:url|http|credential|include|includeif)\./iu.test(name))) {
       throw new Error("The checkout contains Git transport overrides");
     }

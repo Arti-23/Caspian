@@ -1,4 +1,4 @@
-const maxUploadBytes = 4_000_000;
+export const maxUploadBytes = 4_000_000;
 const maxVideoSeconds = 30;
 
 const imageTypes = {

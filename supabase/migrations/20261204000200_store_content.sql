@@ -94,8 +94,9 @@ insert into storage.buckets (id, name, public) values ('store-media', 'store-med
 
 -- The storefront resolves published media through the server. Direct object
 -- access stays private so visitors cannot mint reusable URLs from Storage.
-create policy store_media_management on storage.objects for all to authenticated
-using (bucket_id = 'store-media' and (select private.is_management_member()))
+create policy store_media_management_read on storage.objects for select to authenticated
+using (bucket_id = 'store-media' and (select private.is_management_member()));
+create policy store_media_management_insert on storage.objects for insert to authenticated
 with check (bucket_id = 'store-media' and (select private.is_management_member()));
 
 create function private.require_published_variants()
@@ -120,11 +121,11 @@ begin
   -- Serialize validation against competing deletes or moves of variants.
   -- A row version also makes stale repeatable-read snapshots fail safely.
   perform product.id from public.products as product
-  where product.id = any(affected) and product.published
+  where product.id = any(affected)
   order by product.id for no key update;
 
   update public.products set created_at = created_at
-  where id = any(affected) and published;
+  where id = any(affected);
 
   if exists (
     select 1

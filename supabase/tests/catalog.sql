@@ -52,6 +52,14 @@ begin
     or (select count(*) from storage.objects where bucket_id = 'store-media') <> 2 then
     raise exception 'Management could not access draft data';
   end if;
+  update storage.objects set name = 'fixtures/renamed.jpg'
+  where bucket_id = 'store-media' and name = 'fixtures/cartuchera.jpg';
+  if found or exists (
+    select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
+      and policyname like 'store_media_management%' and cmd in ('DELETE', 'ALL')
+  ) then
+    raise exception 'Management can modify or delete stored assets directly';
+  end if;
   insert into public.categories (slug, name) values ('prueba-local', 'Prueba local');
   begin
     insert into public.management_members (user_id) values ('40000000-0000-4000-8000-000000000002');

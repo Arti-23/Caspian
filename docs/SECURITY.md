@@ -59,8 +59,10 @@ El titular aprobó el diseño de identidades para `Arti-23/Caspian`. El titular 
 
 | App | Permisos del repositorio |
 |---|---|
-| Caspian Backlog | `Issues: Read and write` y `Metadata: Read`. |
+| Caspian Backlog | `Actions: Read and write`, `Issues: Read and write`, `Packages: Read and write`, `Pull requests: Read and write` y `Metadata: Read`. |
 | Caspian Publisher | `Contents: Read and write` y `Metadata: Read`. |
+
+El titular autorizó conservar los permisos adicionales de Backlog sobre Actions, Packages y Pull requests. La instalación en `Arti-23/Caspian` ya devuelve esos permisos en la API de GitHub. El flujo habitual de Backlog usa esa identidad para gestionar issues. Las operaciones sobre Actions, Packages y pull requests siguen sujetas al alcance de la tarea y a las reglas de cambios protegidos y lanzamientos.
 
 La configuración se realiza en [GitHub Apps](https://github.com/settings/apps). Las claves privadas se guardan en el entorno local del coordinador fuera del checkout. El coordinador obtiene tokens de instalación temporales, limitados al repositorio previsto, y arranca los workers con un entorno que excluye las credenciales de ambas Apps.
 

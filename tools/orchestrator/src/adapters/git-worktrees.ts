@@ -11,10 +11,13 @@ type WorktreeOptions = {
 export function createGitWorktrees(options: WorktreeOptions) {
   const checkout = realpathSync.native(options.checkout);
   const root = realpathSync.native(options.worktreeRoot);
-  const env: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
-  for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"] as const) {
-    delete env[key];
+  const env: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (["PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP"].includes(key.toUpperCase())) env[key] = value;
   }
+  env.GIT_TERMINAL_PROMPT = "0";
+  env.GIT_CONFIG_NOSYSTEM = "1";
+  env.GIT_CONFIG_GLOBAL = process.platform === "win32" ? "NUL" : "/dev/null";
   function git(args: string[]): string {
     return execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], {
       cwd: checkout, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 15_000,
@@ -30,31 +33,43 @@ export function createGitWorktrees(options: WorktreeOptions) {
   }
 
   function refreshDevelop(): string {
-    git(["fetch", "--no-tags", "--no-recurse-submodules", "origin", "refs/heads/develop:refs/remotes/origin/develop"]);
+    const configuration = git(["config", "--local", "--name-only", "--list"]).split(/\r?\n/u);
+    if (configuration.some((name) => /^(?:url|http|credential|include|includeif)\./iu.test(name))) {
+      throw new Error("The checkout contains Git transport overrides");
+    }
+    git([
+      "-c", "credential.helper=", "-c", "http.followRedirects=false",
+      "fetch", "--no-tags", "--no-recurse-submodules", remote + ".git",
+      "refs/heads/develop:refs/remotes/origin/develop",
+    ]);
     return developSha();
   }
 
-  function create(issue: number, id: string, base: string): string {
+  function plannedPath(issue: number, id: string): string {
     if (!Number.isSafeInteger(issue) || issue < 1 || !/^[a-f0-9-]{36}$/u.test(id)) {
-      throw new TypeError("Invalid synthetic worktree identity");
+      throw new TypeError("Invalid worktree identity");
     }
+    return join(root, "issue-" + issue + "-" + id);
+  }
+
+  function create(issue: number, id: string, base: string): string {
     if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(base) || developSha() !== base) {
       throw new Error("The requested attempt base does not match origin/develop");
     }
-    const path = join(root, "issue-" + issue + "-" + id);
+    const path = plannedPath(issue, id);
     git(["worktree", "add", "--detach", path, base]);
     return realpathSync.native(path);
   }
 
   function removeUnused(path: string, issue: number, id: string): void {
-    const expected = join(root, "issue-" + issue + "-" + id);
-    if (!Number.isSafeInteger(issue) || issue < 1 || !/^[a-f0-9-]{36}$/u.test(id) ||
-      path !== realpathSync.native(expected) || dirname(path) !== root) {
+    const expected = plannedPath(issue, id);
+    const actual = realpathSync.native(path);
+    if (actual !== realpathSync.native(expected) || dirname(actual) !== root) {
       throw new Error("Refusing to remove a worktree outside the assigned attempt");
     }
     // Git refuses to remove the worktree if it contains changes.
-    git(["worktree", "remove", path]);
+    git(["worktree", "remove", actual]);
   }
 
-  return { developSha, refreshDevelop, create, removeUnused };
+  return { developSha, refreshDevelop, plannedPath, create, removeUnused };
 }

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { realpathSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { CodexTurn } from "../adapters/codex-events.ts";
 import { maxAttempts, maxConcurrent, normalizeScope, overlaps } from "../scheduler/select.ts";
@@ -19,6 +19,7 @@ type Lease = {
   now: number;
   expires: number;
   paths?: readonly string[];
+  pendingWorktree?: boolean;
 };
 
 type Attempt = {
@@ -37,6 +38,7 @@ type Attempt = {
   checks: string | null;
   checksOutcome: "passed" | "failed" | null;
   error: string | null;
+  setupPending: 0 | 1;
 };
 
 type Evidence = Partial<Pick<Attempt, "headSha" | "review" | "error">>;
@@ -45,7 +47,8 @@ type Acquisition = { kind: "acquired" | "existing"; attempt: Attempt } | { kind:
 
 const readAttempt = `
   SELECT id, issue_id AS issueId, owner, worktree, base_sha AS baseSha, ordinal AS number,
-    status, started, expires, ended, head_sha AS headSha, review, checks, checks_outcome AS checksOutcome, error
+    status, started, expires, ended, head_sha AS headSha, review, checks, checks_outcome AS checksOutcome, error,
+    EXISTS (SELECT 1 FROM attempt_setup WHERE attempt_id = attempt.id AND ready IS NULL) AS setupPending
   FROM attempt`;
 
 function timestamp(value: number): void {
@@ -58,8 +61,9 @@ function duration(now: number, expires: number): void {
   if (expires <= now) throw new RangeError("Lease expiration must be after the current time");
 }
 
-function canonicalWorktree(location: string, allowMissing: boolean): string {
+function canonicalWorktree(location: string, allowMissing: boolean, pendingWorktree: boolean): string {
   let path = resolve(location);
+  if (pendingWorktree) path = join(realpathSync.native(dirname(path)), basename(path));
   try {
     path = realpathSync.native(path);
     if (!statSync(path).isDirectory()) throw new TypeError("A lease requires a worktree directory");
@@ -70,7 +74,7 @@ function canonicalWorktree(location: string, allowMissing: boolean): string {
     }).replace(/\r?\n$/u, "");
     path = realpathSync.native(root);
   } catch (error) {
-    if (!allowMissing || (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    if ((!allowMissing && !pendingWorktree) || (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
   return process.platform === "win32" ? path.toLowerCase() : path;
 }
@@ -105,6 +109,10 @@ export function openExecutionStore(path: string) {
       attempt_id TEXT NOT NULL REFERENCES attempt(id),
       path TEXT NOT NULL,
       PRIMARY KEY (attempt_id, path)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS attempt_setup (
+      attempt_id TEXT PRIMARY KEY NOT NULL REFERENCES attempt(id),
+      ready INTEGER
     ) STRICT;
     CREATE TABLE IF NOT EXISTS usage (
       attempt_id TEXT NOT NULL REFERENCES attempt(id),
@@ -149,7 +157,7 @@ export function openExecutionStore(path: string) {
     database.exec("BEGIN IMMEDIATE");
     try {
       const existing = getAttempt(lease.id);
-      const worktree = canonicalWorktree(lease.worktree, existing !== undefined);
+      const worktree = canonicalWorktree(lease.worktree, existing !== undefined, lease.pendingWorktree ?? false);
       let result: Acquisition;
       if (existing) {
         const storedPaths = attemptPaths(lease.id);
@@ -170,9 +178,9 @@ export function openExecutionStore(path: string) {
           SELECT attempt_path.path FROM attempt
           LEFT JOIN attempt_path ON attempt_path.attempt_id = attempt.id WHERE attempt.ended IS NULL
         `).all();
-        const collision = requestedPaths.length > 0 && activePaths.some(({ path }) =>
+        const collision = activePaths.length > 0 && (requestedPaths.length === 0 || activePaths.some(({ path }) =>
           typeof path !== "string" || requestedPaths.some((requested) => overlaps(requested, path)),
-        );
+        ));
         if (latest?.ended === null || capacity?.occupied !== 0 || Number(capacity.active) >= maxConcurrent || collision) {
           // Expiry is not proof that a prior process has stopped.
           result = { kind: "busy" };
@@ -187,6 +195,7 @@ export function openExecutionStore(path: string) {
           `).run(lease.id, lease.issueId, lease.owner, worktree, lease.baseSha, (latest?.number ?? 0) + 1, lease.now, lease.expires);
           const insertPath = database.prepare("INSERT INTO attempt_path (attempt_id, path) VALUES (?, ?)");
           for (const path of requestedPaths) insertPath.run(lease.id, path);
+          if (lease.pendingWorktree) database.prepare("INSERT INTO attempt_setup (attempt_id) VALUES (?)").run(lease.id);
           const attempt = getAttempt(lease.id);
           if (!attempt) throw new Error("Attempt is missing after insertion");
           result = { kind: "acquired", attempt };
@@ -208,6 +217,16 @@ export function openExecutionStore(path: string) {
     `).run(expires, id, owner, now, now, expires).changes === 1;
   }
 
+  function markWorktreeReady(id: string, owner: string, now: number, location: string): boolean {
+    timestamp(now);
+    const worktree = canonicalWorktree(location, false, false);
+    return database.prepare(`
+      UPDATE attempt_setup SET ready = ? WHERE attempt_id = ? AND ready IS NULL
+        AND EXISTS (SELECT 1 FROM attempt WHERE id = ? AND owner = ? AND worktree = ?
+          AND started <= ? AND expires > ? AND ended IS NULL)
+    `).run(now, id, id, owner, worktree, now, now).changes === 1;
+  }
+
   function advance(id: string, owner: string, now: number, phase: Exclude<Phase, "running">, evidence: Evidence & CheckEvidence = {}): boolean {
     timestamp(now);
     const head = evidence.headSha ?? null;
@@ -218,6 +237,7 @@ export function openExecutionStore(path: string) {
         review = COALESCE(?, review), checks = COALESCE(?, checks),
         checks_outcome = COALESCE(?, checks_outcome)
       WHERE id = ? AND owner = ? AND started <= ? AND expires > ? AND ended IS NULL
+        AND NOT EXISTS (SELECT 1 FROM attempt_setup WHERE attempt_id = attempt.id AND ready IS NULL)
         AND (status IN ('running', ?) OR (status = 'reviewing' AND ? = 'checks'))
         AND (head_sha IS NULL OR ? IS NULL OR head_sha = ?)
         AND (? <> 'checks' OR COALESCE(?, head_sha) IS NOT NULL)
@@ -234,7 +254,8 @@ export function openExecutionStore(path: string) {
         review = COALESCE(?, review), error = ?
       WHERE id = ? AND owner = ? AND started <= ? AND expires > ? AND ended IS NULL
         AND (head_sha IS NULL OR ? IS NULL OR head_sha = ?)
-        AND (? <> 'merged' OR (status = 'checks' AND head_sha = ? AND checks_outcome = 'passed'))
+        AND (? <> 'merged' OR (status = 'checks' AND head_sha = ? AND checks_outcome = 'passed'
+          AND NOT EXISTS (SELECT 1 FROM attempt_setup WHERE attempt_id = attempt.id AND ready IS NULL)))
     `).run(status, now, head, evidence.review ?? null, evidence.error ?? null,
       id, owner, now, now, head, head, status, head).changes === 1;
   }
@@ -284,5 +305,5 @@ export function openExecutionStore(path: string) {
     return { attempts, usage };
   }
 
-  return { getAttempt, latestAttempts, attemptPaths, acquire, renew, advance, finish, expired, reconcileStopped, recordUsage, report, close: () => database.close() };
+  return { getAttempt, latestAttempts, attemptPaths, acquire, renew, markWorktreeReady, advance, finish, expired, reconcileStopped, recordUsage, report, close: () => database.close() };
 }

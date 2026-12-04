@@ -9,7 +9,7 @@ import { openExecutionStore } from "../tools/orchestrator/src/state/executions.t
 function lease(overrides = {}) {
   return {
     id: "attempt-1", issueId: "AUTO-02", owner: "coordinator-1",
-    worktree: process.cwd(), baseSha: "base", now: 100, expires: 200,
+    worktree: process.cwd(), baseSha: "base", now: 100, expires: 200, paths: ["apps/web"],
     ...overrides,
   };
 }
@@ -97,10 +97,10 @@ test("aplica la capacidad y el límite de intentos al confirmar leases", async (
     git(["worktree", "add", "--quiet", "--detach", first]);
     git(["worktree", "add", "--quiet", "--detach", second]);
     assert.equal(store.acquire(lease()).kind, "acquired");
-    const other = lease({ id: "other-1", issueId: "OTHER", worktree: first });
+    const other = lease({ id: "other-1", issueId: "OTHER", worktree: first, paths: ["docs"] });
     assert.equal(store.acquire({ ...other, worktree: join(process.cwd(), "tests") }).kind, "busy");
     assert.equal(store.acquire(other).kind, "acquired");
-    const third = lease({ id: "third-1", issueId: "THIRD", worktree: second });
+    const third = lease({ id: "third-1", issueId: "THIRD", worktree: second, paths: ["tests"] });
     assert.equal(store.acquire(third).kind, "busy");
     assert.equal(store.finish("other-1", "coordinator-1", 130, "paused"), true);
     assert.equal(store.acquire(third).kind, "acquired");

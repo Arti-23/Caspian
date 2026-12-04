@@ -4,7 +4,13 @@ import type { createGitWorktrees } from "../adapters/git-worktrees.ts";
 import type { openExecutionStore } from "../state/executions.ts";
 import { selectIssues, type ScheduledIssue } from "./select.ts";
 
-type IssueScope = { paths: readonly string[]; protected: boolean };
+type Prerequisite = { issue: number; backlogId: string };
+type IssueScope = {
+  backlogId: string;
+  dependencies: readonly Prerequisite[];
+  paths: readonly string[];
+  protected: boolean;
+};
 type Store = ReturnType<typeof openExecutionStore>;
 type DispatchOptions = {
   backlog: ReturnType<typeof createGithubBacklog>;
@@ -23,10 +29,10 @@ type Assignment = {
 
 type DispatchResult = {
   assignments: Assignment[];
-  failures: { issue: number; stage: "worktree" | "lease" | "cleanup" }[];
+  failures: { issue: number; stage: "worktree" | "lease" }[];
 };
 
-function dependencies(body: string): string[] | undefined {
+function dependencies(body: string): Prerequisite[] | undefined {
   const lines = body.split(/\r?\n/u);
   const start = lines.findIndex((line) => line.trim() === "## Dependencias");
   if (start === -1) return undefined;
@@ -34,7 +40,13 @@ function dependencies(body: string): string[] | undefined {
   const block = lines.slice(start + 1, end === -1 ? undefined : end).join("\n").trim();
   if (/^(?:—|-|ninguna|sin dependencias)\.?$/iu.test(block)) return [];
   if (!/^(?:[A-Z][A-Z0-9-]*\d\s+\(#[1-9]\d*\)(?:\s*(?:,\s*|\n\s*)|$))+$/u.test(block)) return undefined;
-  return [...new Set([...block.matchAll(/\(#([1-9]\d*)\)/gu)].map((match) => match[1]!))];
+  return [...block.matchAll(/([A-Z][A-Z0-9-]*\d)\s+\(#([1-9]\d*)\)/gu)]
+    .map((match) => ({ backlogId: match[1]!, issue: Number(match[2]) }));
+}
+
+function backlogId(body: string): string | undefined {
+  const markers = [...body.matchAll(/^<!-- caspian-backlog-id: ([A-Z][A-Z0-9-]+) -->$/gmu)];
+  return markers.length === 1 ? markers[0]?.[1] : undefined;
 }
 
 function priority(body: string): number | undefined {
@@ -63,17 +75,24 @@ export async function dispatchReady(options: DispatchOptions): Promise<DispatchR
 
   const attempts = options.store.latestAttempts();
   const latest = new Map(attempts.map((attempt) => [attempt.issueId, attempt]));
+  const remoteIdentities = new Map(remote.map((issue) => [issue.number, backlogId(issue.body)]));
   const issues: ScheduledIssue[] = remote.map((issue) => {
     const id = String(issue.number);
     const attempt = latest.get(id);
     const scope = options.scopes.get(issue.number);
     const dependsOn = dependencies(issue.body);
     const rank = priority(issue.body);
-    const known = /^<!-- caspian-backlog-id: [A-Z][A-Z0-9-]+ -->$/mu.test(issue.body);
+    const known = scope !== undefined && remoteIdentities.get(issue.number) === scope.backlogId;
+    const approvedDependencies = new Map(scope?.dependencies.map((dependency) => [dependency.issue, dependency.backlogId]));
+    const dependenciesMatch = dependsOn !== undefined &&
+      new Set(dependsOn.map((dependency) => dependency.issue)).size === dependsOn.length &&
+      dependsOn.length === approvedDependencies.size &&
+      dependsOn.every((dependency) => approvedDependencies.get(dependency.issue) === dependency.backlogId &&
+        remoteIdentities.get(dependency.issue) === dependency.backlogId);
     return {
       id,
-      state: stateFor(issue, attempt, known && Boolean(scope) && dependsOn !== undefined && rank !== undefined),
-      dependencies: dependsOn ?? [],
+      state: stateFor(issue, attempt, known && dependenciesMatch && rank !== undefined),
+      dependencies: (dependsOn ?? []).map((dependency) => String(dependency.issue)),
       priority: rank ?? 0,
       paths: attempt && attempt.ended === null ? options.store.attemptPaths(attempt.id) : scope?.paths ?? [],
       protected: scope?.protected ?? true,
@@ -98,31 +117,38 @@ export async function dispatchReady(options: DispatchOptions): Promise<DispatchR
     const issue = Number(issueId);
     const scope = options.scopes.get(issue)!;
     const id = randomUUID();
+    let result: ReturnType<Store["acquire"]> | undefined;
+    try {
+      const now = clock();
+      result = options.store.acquire({
+        id, issueId, owner: options.owner, worktree: options.worktrees.plannedPath(issue, id), baseSha: base,
+        now, expires: now + options.leaseMs, paths: scope.paths, pendingWorktree: true,
+      });
+    } catch {
+      output.failures.push({ issue, stage: "lease" });
+    }
+    if (result?.kind !== "acquired") continue;
     let worktree: string;
     try {
       worktree = options.worktrees.create(issue, id, base);
     } catch {
       output.failures.push({ issue, stage: "worktree" });
+      try {
+        if (!options.store.finish(id, options.owner, clock(), "failed", { error: "Git worktree creation failed" })) {
+          output.failures.push({ issue, stage: "lease" });
+        }
+      } catch {
+        output.failures.push({ issue, stage: "lease" });
+      }
       continue;
     }
-    let result: ReturnType<Store["acquire"]> | undefined;
     try {
-      const now = clock();
-      result = options.store.acquire({
-        id, issueId, owner: options.owner, worktree, baseSha: base,
-        now, expires: now + options.leaseMs, paths: scope.paths,
-      });
+      const ready = options.store.markWorktreeReady(id, options.owner, clock(), worktree);
+      const attempt = ready ? options.store.getAttempt(id) : undefined;
+      if (attempt) output.assignments.push({ issue, attempt });
+      else output.failures.push({ issue, stage: "lease" });
     } catch {
       output.failures.push({ issue, stage: "lease" });
-    }
-    if (result?.kind === "acquired") {
-      output.assignments.push({ issue, attempt: result.attempt });
-    } else {
-      try {
-        if (!options.store.getAttempt(id)) options.worktrees.removeUnused(worktree, issue, id);
-      } catch {
-        output.failures.push({ issue, stage: "cleanup" });
-      }
     }
   }
   return output;

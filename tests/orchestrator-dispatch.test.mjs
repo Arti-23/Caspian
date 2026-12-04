@@ -10,10 +10,11 @@ import { dispatchReady } from "../tools/orchestrator/src/scheduler/dispatch.ts";
 import { openExecutionStore } from "../tools/orchestrator/src/state/executions.ts";
 
 function issue(number, depends, rank = 0, state = "open", stateReason = null) {
+  const id = number === 1 ? "BOOT-01" : "AUTO-" + String(number).padStart(2, "0");
   return {
     number, state, state_reason: stateReason,
     body: [
-      "<!-- caspian-backlog-id: AUTO-" + number + " -->",
+      "<!-- caspian-backlog-id: " + id + " -->",
       "Prioridad propuesta: P" + rank,
       "## Dependencias", "", depends, "", "## Alcance", "Datos sintéticos",
     ].join("\n"),
@@ -58,15 +59,23 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
       issue(6, "No validado", 0),
       issue(7, "Ninguna", 0),
       { ...issue(8, "Ninguna", 0), pull_request: {} },
+      issue(9, "Ninguna"),
+      issue(10, "OTHER-01 (#1)"),
     ]);
+    const boot = [{ issue: 1, backlogId: "BOOT-01" }];
+    const scope = (number, paths, dependencies = [], protectedChange = false) => [number, {
+      backlogId: "AUTO-" + String(number).padStart(2, "0"), dependencies, paths, protected: protectedChange,
+    }];
     const scopes = new Map([
-      [2, { paths: ["apps/web"], protected: false }],
-      [3, { paths: ["apps/web/src"], protected: false }],
-      [4, { paths: ["docs/design"], protected: false }],
-      [5, { paths: ["packages"], protected: false }],
-      [6, { paths: ["tools"], protected: false }],
-      [7, { paths: [".github"], protected: true }],
-      [8, { paths: ["tests"], protected: false }],
+      scope(2, ["apps/web"], boot),
+      scope(3, ["apps/web/src"], boot),
+      scope(4, ["docs/design"]),
+      scope(5, ["packages"], [{ issue: 2, backlogId: "AUTO-02" }]),
+      scope(6, ["tools"]),
+      scope(7, [".github"], [], true),
+      scope(8, ["tests"]),
+      scope(9, ["packages/extra"], boot),
+      scope(10, ["packages/other"], boot),
     ]);
     const dispatch = (now, adapter = worktrees) => dispatchReady({
       backlog, worktrees: { ...adapter, refreshDevelop: worktrees.developSha }, store, scopes,
@@ -81,8 +90,11 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
     });
     assert.deepEqual(partial.failures, [{ issue: 4, stage: "worktree" }]);
     assert.deepEqual(partial.assignments.map(({ issue }) => issue), [2]);
+    assert.equal(store.latestAttempts().find((attempt) => attempt.issueId === "4").status, "failed");
+    assert.equal(partial.assignments[0].attempt.setupPending, 0);
     const active = [...partial.assignments, ...(await dispatch(101)).assignments];
     assert.deepEqual(active.map(({ issue }) => issue), [2, 4]);
+    assert.equal(active[1].attempt.number, 2);
     assert.notEqual(active[0].attempt.worktree, active[1].attempt.worktree);
     assert.deepEqual((await dispatch(110)).assignments, []);
     let current = active[0].attempt;
@@ -106,6 +118,20 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
         id, issueId: "9", owner: "coordinator-2", worktree, baseSha,
         now: 161, expires: 261, paths: ["APPS/WEB"],
       }).kind, "busy");
+      assert.equal(independent.acquire({
+        id, issueId: "9", owner: "coordinator-2", worktree, baseSha,
+        now: 161, expires: 261,
+      }).kind, "busy");
+      assert.equal(store.finish(current.id, current.owner, 162, "paused"), true);
+      assert.equal(independent.acquire({
+        id, issueId: "9", owner: "coordinator-2", worktree, baseSha,
+        now: 163, expires: 263,
+      }).kind, "acquired");
+      assert.equal(store.acquire({
+        id: "proof-of-legacy-scope", issueId: "10", owner: "coordinator-1",
+        worktree: current.worktree, baseSha, now: 164, expires: 264, paths: ["packages"],
+      }).kind, "busy");
+      assert.equal(independent.finish(id, "coordinator-2", 165, "paused"), true);
     } finally {
       independent.close();
       worktrees.removeUnused(worktree, 9, id);

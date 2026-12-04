@@ -51,5 +51,5 @@ export function createGithubBacklog(options: BacklogOptions) {
     throw new Error("GitHub Backlog pagination limit reached without a complete snapshot");
   }
 
-  return { list };
+  return { repository: options.repository.toLowerCase(), list };
 }

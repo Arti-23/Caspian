@@ -34,12 +34,15 @@ export function createGitWorktrees(options: WorktreeOptions) {
 
   function refreshDevelop(): string {
     const configuration = git(["config", "--includes", "--name-only", "--list"]).split(/\r?\n/u);
-    if (configuration.some((name) => /^(?:url|http|credential|include|includeif)\./iu.test(name))) {
+    const url = remote + ".git";
+    const remoteName = "remote." + url.toLowerCase() + ".";
+    if (configuration.some((name) => /^(?:url|http|credential|include|includeif)\./iu.test(name) ||
+      name.toLowerCase().startsWith(remoteName))) {
       throw new Error("The checkout contains Git transport overrides");
     }
     git([
       "-c", "credential.helper=", "-c", "http.followRedirects=false",
-      "fetch", "--no-tags", "--no-recurse-submodules", remote + ".git",
+      "fetch", "--no-tags", "--no-recurse-submodules", url,
       "refs/heads/develop:refs/remotes/origin/develop",
     ]);
     return developSha();
@@ -71,5 +74,5 @@ export function createGitWorktrees(options: WorktreeOptions) {
     git(["worktree", "remove", actual]);
   }
 
-  return { developSha, refreshDevelop, plannedPath, create, removeUnused };
+  return { repository: options.repository.toLowerCase(), developSha, refreshDevelop, plannedPath, create, removeUnused };
 }

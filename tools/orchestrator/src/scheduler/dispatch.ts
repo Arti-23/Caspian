@@ -32,6 +32,16 @@ type DispatchResult = {
   failures: { issue: number; stage: "worktree" | "lease" }[];
 };
 
+function recordSetupFailure(store: Store, id: string, owner: string, now: number): boolean {
+  const attempt = store.getAttempt(id);
+  if (!attempt || attempt.owner !== owner || attempt.ended !== null || attempt.setupPending !== 1) return false;
+  if (now >= attempt.expires) {
+    // Worktree setup ran synchronously and the attempt was never handed to a worker.
+    return store.reconcileStopped(id, now, "Worktree setup stopped before launch", null);
+  }
+  return store.finish(id, owner, now, "failed", { error: "Worktree setup failed before launch" });
+}
+
 function dependencies(body: string): Prerequisite[] | undefined {
   const lines = body.split(/\r?\n/u);
   const start = lines.findIndex((line) => line.trim() === "## Dependencias");
@@ -63,6 +73,9 @@ function stateFor(issue: BacklogIssue, latest: ReturnType<Store["getAttempt"]>, 
 }
 
 export async function dispatchReady(options: DispatchOptions): Promise<DispatchResult> {
+  if (options.backlog.repository !== options.worktrees.repository) {
+    throw new Error("The backlog and worktrees must use the same authorized repository");
+  }
   if (!Number.isSafeInteger(options.leaseMs) || options.leaseMs < 1 || !options.owner.trim()) {
     throw new RangeError("Invalid coordinator lease parameters");
   }
@@ -134,7 +147,7 @@ export async function dispatchReady(options: DispatchOptions): Promise<DispatchR
     } catch {
       output.failures.push({ issue, stage: "worktree" });
       try {
-        if (!options.store.finish(id, options.owner, clock(), "failed", { error: "Git worktree creation failed" })) {
+        if (!recordSetupFailure(options.store, id, options.owner, clock())) {
           output.failures.push({ issue, stage: "lease" });
         }
       } catch {
@@ -155,8 +168,8 @@ export async function dispatchReady(options: DispatchOptions): Promise<DispatchR
           output.assignments.push({ issue, attempt });
           continue;
         }
-        options.store.finish(id, options.owner, now, "failed", { error: "Worktree readiness could not be recorded" });
       }
+      recordSetupFailure(options.store, id, options.owner, now);
     } catch {
       // Recovery keeps the lease if the durable result cannot be verified.
     }

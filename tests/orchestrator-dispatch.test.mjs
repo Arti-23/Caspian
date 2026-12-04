@@ -54,6 +54,10 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
     git(["config", "--worktree", "http.followRedirects", "true"]);
     assert.throws(() => worktrees.refreshDevelop(), /transport overrides/u);
     git(["config", "--worktree", "--unset", "http.followRedirects"]);
+    const redirect = "remote.https://github.com/Arti-23/caspian-automation-sandbox.git.url";
+    git(["config", "--worktree", redirect, "https://example.invalid/other"]);
+    assert.throws(() => worktrees.refreshDevelop(), /transport overrides/u);
+    git(["config", "--worktree", "--unset", redirect]);
     const backlog = githubBacklog([
       issue(1, "Ninguna", 0, "closed", "completed"),
       issue(2, "BOOT-01 (#1)"),
@@ -81,9 +85,9 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
       scope(9, ["packages/extra"], boot),
       scope(10, ["packages/other"], boot),
     ]);
-    const dispatch = (now, adapter = worktrees, state = store) => dispatchReady({
+    const dispatch = (now, adapter = worktrees, state = store, leaseMs = 100) => dispatchReady({
       backlog, worktrees: { ...adapter, refreshDevelop: worktrees.developSha }, store: state, scopes,
-      owner: "coordinator-1", clock: () => now, leaseMs: 100,
+      owner: "coordinator-1", clock: typeof now === "function" ? now : () => now, leaseMs,
     });
     const partial = await dispatch(100, {
       ...worktrees,
@@ -102,9 +106,13 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
     });
     assert.deepEqual(unconfirmed, { assignments: [], failures: [{ issue: 4, stage: "lease" }] });
     assert.equal(store.latestAttempts().find((attempt) => attempt.issueId === "4").status, "failed");
-    const active = [...partial.assignments, ...(await dispatch(102)).assignments];
+    let time = 101;
+    const expired = await dispatch(() => Math.min(++time, 103), worktrees, store, 1);
+    assert.deepEqual(expired, { assignments: [], failures: [{ issue: 4, stage: "lease" }] });
+    assert.equal(store.latestAttempts().find((attempt) => attempt.issueId === "4").status, "interrupted");
+    const active = [...partial.assignments, ...(await dispatch(104)).assignments];
     assert.deepEqual(active.map(({ issue }) => issue), [2, 4]);
-    assert.equal(active[1].attempt.number, 3);
+    assert.equal(active[1].attempt.number, 4);
     assert.notEqual(active[0].attempt.worktree, active[1].attempt.worktree);
     assert.deepEqual((await dispatch(110)).assignments, []);
     let current = active[0].attempt;

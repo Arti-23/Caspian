@@ -48,14 +48,16 @@ export async function handleInterruption(options: Options) {
   const { result } = await runRoutedCodex({
     executable: options.executable, cwd: worktree, timeoutMs: diagnosticTimeoutMs, signal,
     prompt: "Diagnose why the preceding Caspian attempt timed out. Inspect only the assigned worktree. " +
-      "Report evidence and whether a retry would be justified. Do not edit files.",
+      "Report evidence and whether a retry would be justified. Do not include credentials or edit files.",
   }, "localizedFailure", attempt.number - 1, { dryRun: false, run });
   if (result?.status === "interrupted" && result.reason === "stop-unverified") {
     return store.markStopUnverified(id, owner);
   }
-  const usage = result?.status === "exited" && result.turn.status === "completed" ? result.turn.usage : null;
-  store.recordUsage(id, "timeout-diagnostic", "coordinator", now(), usage);
-  return store.finish(id, owner, now(), signal?.aborted ? "paused" : "blocked", {
-    error: usage ? "Diagnostic completed; retry requires verified evidence" : "Diagnostic did not complete",
+  const turn = result?.status === "exited" && result.turn.status === "completed" ? result.turn : null;
+  const recorded = now();
+  store.recordUsage(id, "timeout-diagnostic", "coordinator", recorded, turn?.usage ?? null);
+  const saved = turn?.message && store.recordTimeoutDiagnostic(id, owner, recorded, turn.message);
+  return store.finish(id, owner, recorded, signal?.aborted ? "paused" : "blocked", {
+    error: saved ? "Diagnostic recorded; retry requires verified evidence" : "No diagnostic report was recorded",
   });
 }

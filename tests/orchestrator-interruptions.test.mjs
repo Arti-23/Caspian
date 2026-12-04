@@ -14,6 +14,7 @@ test("ejecuta un solo diagnóstico de lectura y conserva la lease si la parada n
       assert.equal(invocation.args[invocation.args.indexOf("--sandbox") + 1], "read-only");
       return { status: "exited", exitCode: 0, turn: {
         status: "completed", usage: { inputTokens: 2, cachedInputTokens: 0, outputTokens: 1 },
+        message: "El cambio parcial requiere revisar el error antes de reintentar.",
       } };
     };
     for (const [id, reason, expectedStatus] of [
@@ -44,6 +45,10 @@ test("ejecuta un solo diagnóstico de lectura y conserva la lease si la parada n
       }
     }
     assert.equal(launches, 1);
+    assert.deepEqual(store.getTimeoutDiagnostic("1"), {
+      recorded: 2, message: "El cambio parcial requiere revisar el error antes de reintentar.",
+    });
+    assert.equal(store.getTimeoutDiagnostic("2"), undefined);
     assert.equal(store.reconcileStopped("3", 30_000, "Containment verified during recovery", null), true);
     assert.equal(store.getAttempt("3").status, "blocked");
   } finally {

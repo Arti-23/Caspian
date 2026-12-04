@@ -117,6 +117,11 @@ export function openExecutionStore(path: string) {
     CREATE TABLE IF NOT EXISTS attempt_launch (
       attempt_id TEXT PRIMARY KEY REFERENCES attempt(id)
     );
+    CREATE TABLE IF NOT EXISTS timeout_diagnostic (
+      attempt_id TEXT PRIMARY KEY REFERENCES attempt(id),
+      recorded INTEGER NOT NULL,
+      message TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS usage (
       attempt_id TEXT NOT NULL REFERENCES attempt(id),
       event_id TEXT NOT NULL,
@@ -298,6 +303,24 @@ export function openExecutionStore(path: string) {
     `).run(id, owner, now, requiredUntil).changes === 1;
   }
 
+  function recordTimeoutDiagnostic(id: string, owner: string, now: number, message: string): boolean {
+    timestamp(now);
+    if (!message.trim()) return false;
+    return database.prepare(`
+      INSERT INTO timeout_diagnostic (attempt_id, recorded, message)
+      SELECT id, ?, ? FROM attempt
+      WHERE id = ? AND owner = ? AND ended IS NULL AND expires > ?
+        AND error = 'Timeout diagnostic in progress'
+      ON CONFLICT (attempt_id) DO NOTHING
+    `).run(now, message.slice(0, 8_000), id, owner, now).changes === 1;
+  }
+
+  function getTimeoutDiagnostic(id: string) {
+    const row = database.prepare("SELECT recorded, message FROM timeout_diagnostic WHERE attempt_id = ?")
+      .get(id) as { recorded: number; message: string } | undefined;
+    return row && { recorded: row.recorded, message: row.message };
+  }
+
   // undefined means integration is unverified. null means the candidate is verified absent.
   function reconcileStopped(id: string, now: number, confirmation: string, verifiedIntegratedSha?: string | null): boolean {
     timestamp(now);
@@ -340,5 +363,5 @@ export function openExecutionStore(path: string) {
     return { attempts, usage };
   }
 
-  return { getAttempt, latestAttempts, attemptPaths, acquire, renew, markWorktreeReady, advance, finish, expired, claimLaunch, claimTimeoutDiagnostic, markStopUnverified, reconcileStopped, recordUsage, report, close: () => database.close() };
+  return { getAttempt, latestAttempts, attemptPaths, acquire, renew, markWorktreeReady, advance, finish, expired, claimLaunch, claimTimeoutDiagnostic, markStopUnverified, reconcileStopped, recordTimeoutDiagnostic, getTimeoutDiagnostic, recordUsage, report, close: () => database.close() };
 }

@@ -1,6 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { readCodexTurn } from "./codex-events.ts";
@@ -10,12 +10,13 @@ const maxOutputBytes = 4 * 1024 * 1024;
 
 const launchWorker = `
   const { spawn } = require("node:child_process");
-  const [marker, executable, ...args] = process.argv.slice(1);
+  const { writeSync } = require("node:fs");
+  const [executable, ...args] = process.argv.slice(1);
   const worker = spawn(executable, args, { stdio: ["ignore", "inherit", "inherit"] });
-  worker.once("spawn", () => process.stderr.write(marker + "\\n"));
+  worker.once("spawn", () => writeSync(3, "started\\n"));
   worker.once("error", () => { process.exitCode = 125; });
   worker.once("exit", (code) => {
-    if (code === null) process.stderr.write(marker + "_SIGNAL\\n");
+    if (code === null) writeSync(3, "signal\\n");
     process.exitCode = code ?? 125;
   });
 `;
@@ -33,7 +34,11 @@ function windowsInteropDisabled(): boolean {
         if (match) enabled = match[1]?.toLowerCase();
       }
     }
-    return enabled === "false";
+    const binfmt = "/proc/sys/fs/binfmt_misc";
+    const entries = readdirSync(binfmt);
+    return enabled === "false" && entries.includes("status") && entries
+      .filter((name) => name.startsWith("WSLInterop"))
+      .every((name) => readFileSync(join(binfmt, name), "utf8").startsWith("disabled\n"));
   } catch {
     return false;
   }
@@ -62,7 +67,6 @@ export function runWslCodexProcess(invocation: CodexInvocation): Promise<Process
   if (!windowsInteropDisabled()) return Promise.resolve({ status: "interrupted", reason: "process-error" });
   const id = randomUUID();
   const unit = `caspian-codex-${id}.scope`;
-  const marker = `CASPIAN_STARTED_${id}`;
   const home = homedir();
   const environment = [
     `HOME=${home}`,
@@ -82,14 +86,14 @@ export function runWslCodexProcess(invocation: CodexInvocation): Promise<Process
       `--property=RuntimeMaxSec=${invocation.timeoutMs + 1000}ms`,
       "--",
       "/usr/bin/env", "-i", ...environment, process.execPath, "-e", launchWorker,
-      marker, invocation.executable, ...invocation.args,
-    ], { cwd: invocation.cwd, stdio: ["ignore", "pipe", "pipe"] });
+      invocation.executable, ...invocation.args,
+    ], { cwd: invocation.cwd, stdio: ["ignore", "pipe", "ignore", "pipe"] });
+    // The supervisor reports status on fd 3. The worker receives only fds 0, 1 and 2.
+    const control = child.stdio[3];
 
     const output: Buffer[] = [];
     let stdoutSize = 0;
-    let stderrTail = "";
-    let started = false;
-    let signalled = false;
+    let workerStatus = "";
     let exitCode: number | null = null;
     let reason: "cancelled" | "terminated" | "process-error" | undefined;
     let containment: Promise<boolean> | undefined;
@@ -108,7 +112,7 @@ export function runWslCodexProcess(invocation: CodexInvocation): Promise<Process
       void containment.then((empty) => {
         if (!empty) {
           child.stdout.destroy();
-          child.stderr.destroy();
+          control?.destroy();
         }
       });
     };
@@ -118,11 +122,9 @@ export function runWslCodexProcess(invocation: CodexInvocation): Promise<Process
       if (stdoutSize <= maxOutputBytes) output.push(chunk);
       else stop("process-error");
     });
-    child.stderr.on("data", (chunk: Buffer) => {
-      const text = stderrTail + chunk.toString("utf8");
-      started ||= text.includes(marker + "\n");
-      signalled ||= text.includes(marker + "_SIGNAL\n");
-      stderrTail = text.slice(-(marker.length + "_SIGNAL".length));
+    control?.on("data", (chunk: Buffer) => {
+      workerStatus += chunk.toString("utf8");
+      if (workerStatus.length > 32) stop("process-error");
     });
     child.once("error", () => {
       reason ??= "process-error";
@@ -138,7 +140,7 @@ export function runWslCodexProcess(invocation: CodexInvocation): Promise<Process
         resolve({ status: "interrupted", reason: "process-error" });
       } else if (reason) {
         resolve({ status: "interrupted", reason });
-      } else if (started && !signalled && exitCode !== null) {
+      } else if (workerStatus === "started\n" && exitCode !== null) {
         resolve({ status: "exited", exitCode, turn: readCodexTurn(Buffer.concat(output).toString("utf8"), exitCode) });
       } else {
         resolve({ status: "interrupted", reason: "process-error" });

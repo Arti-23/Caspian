@@ -47,6 +47,9 @@ export function runCodexProcess(
   if (!Number.isSafeInteger(invocation.timeoutMs) || invocation.timeoutMs < 1 || invocation.timeoutMs > 2_147_483_647) {
     throw new RangeError("Codex requires a process timeout between 1 and 2147483647 milliseconds");
   }
+  if ([invocation.executable, ...invocation.args].some((value) => value.includes("\0"))) {
+    throw new TypeError("Codex executable and arguments cannot contain NUL");
+  }
 
   if (process.platform === "linux" && release().toLowerCase().includes("microsoft")) {
     return runWslCodexProcess(invocation);

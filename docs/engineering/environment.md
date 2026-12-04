@@ -46,6 +46,8 @@ enabled=false
 appendWindowsPath=false
 ```
 
+El adaptador comprueba también el estado activo de los manejadores `WSLInterop*` en `/proc/sys/fs/binfmt_misc`. En la distribución de prueba de Caspian, la unidad `caspian-disable-windows-interop.service` desactiva los manejadores residuales después de `systemd-binfmt.service`. Comprobar que Ubuntu rechace ejecutar `cmd.exe` antes de correr los agentes.
+
 La sesión de Codex en Ubuntu se autentica con ChatGPT. Para los agentes se usan perfiles de Codex que limitan el acceso al checkout asignado y deniegan los discos de Windows. Las credenciales de publicación quedan bajo el control del coordinador.
 
 ```powershell

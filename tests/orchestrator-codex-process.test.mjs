@@ -43,6 +43,10 @@ test("dry-run omite el proceso incluso cuando el ejecutable no existe", async ()
   assert.deepEqual(result, { status: "dry-run" });
 });
 
+test("rechaza argumentos con NUL antes de iniciar el proceso", () => {
+  assert.throws(() => runCodexProcess(invocation("test\0extra"), { dryRun: false }), TypeError);
+});
+
 test("lee JSONL de un proceso local y conserva su código de salida", { skip: !supportsProcessTree }, async () => {
   const program = 'console.log(JSON.stringify({type:"turn.completed",usage:{input_tokens:3,cached_input_tokens:2,output_tokens:1}}))';
   const result = await runCodexProcess(invocation(program), { dryRun: false });

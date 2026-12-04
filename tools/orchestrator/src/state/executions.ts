@@ -3,7 +3,7 @@ import { realpathSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { CodexTurn } from "../adapters/codex-events.ts";
-import { maxAttempts, maxConcurrent } from "../scheduler/select.ts";
+import { maxAttempts, maxConcurrent, normalizeScope, overlaps } from "../scheduler/select.ts";
 
 type Phase = "running" | "reviewing" | "checks";
 type Outcome = "merged" | "failed" | "blocked" | "paused" | "interrupted";
@@ -18,6 +18,7 @@ type Lease = {
   baseSha: string;
   now: number;
   expires: number;
+  paths?: readonly string[];
 };
 
 type Attempt = {
@@ -100,6 +101,11 @@ export function openExecutionStore(path: string) {
     ) STRICT;
     CREATE UNIQUE INDEX IF NOT EXISTS active_issue ON attempt(issue_id) WHERE ended IS NULL;
     CREATE UNIQUE INDEX IF NOT EXISTS active_worktree ON attempt(worktree) WHERE ended IS NULL;
+    CREATE TABLE IF NOT EXISTS attempt_path (
+      attempt_id TEXT NOT NULL REFERENCES attempt(id),
+      path TEXT NOT NULL,
+      PRIMARY KEY (attempt_id, path)
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS usage (
       attempt_id TEXT NOT NULL REFERENCES attempt(id),
       event_id TEXT NOT NULL,
@@ -124,11 +130,21 @@ export function openExecutionStore(path: string) {
     `).all() as Attempt[];
   }
 
+  function attemptPaths(id: string): string[] {
+    return database.prepare("SELECT path FROM attempt_path WHERE attempt_id = ? ORDER BY path")
+      .all(id).map((row) => String(row.path));
+  }
+
   function acquire(lease: Lease): Acquisition {
     duration(lease.now, lease.expires);
     if (![lease.id, lease.issueId, lease.owner, lease.worktree, lease.baseSha].every((text) => text.trim())) {
       throw new TypeError("Lease identity and worktree are required");
     }
+    const paths = normalizeScope(lease.paths ?? []);
+    if (lease.paths && (paths.length === 0 || paths.length !== lease.paths.length)) {
+      throw new TypeError("An attempt requires valid scoped paths");
+    }
+    const requestedPaths = [...new Set(paths)].sort();
 
     database.exec("BEGIN IMMEDIATE");
     try {
@@ -136,8 +152,10 @@ export function openExecutionStore(path: string) {
       const worktree = canonicalWorktree(lease.worktree, existing !== undefined);
       let result: Acquisition;
       if (existing) {
+        const storedPaths = attemptPaths(lease.id);
         if (existing.issueId !== lease.issueId || existing.owner !== lease.owner ||
-          existing.worktree !== worktree || existing.baseSha !== lease.baseSha) {
+          existing.worktree !== worktree || existing.baseSha !== lease.baseSha ||
+          JSON.stringify(storedPaths) !== JSON.stringify(requestedPaths)) {
           throw new Error("Attempt ID was already used for a different lease");
         }
         result = { kind: "existing", attempt: existing };
@@ -148,7 +166,14 @@ export function openExecutionStore(path: string) {
           SELECT COUNT(*) AS active, COUNT(CASE WHEN worktree = ? THEN 1 END) AS occupied
           FROM attempt WHERE ended IS NULL
         `).get(worktree);
-        if (latest?.ended === null || capacity?.occupied !== 0 || Number(capacity.active) >= maxConcurrent) {
+        const activePaths = database.prepare(`
+          SELECT attempt_path.path FROM attempt
+          LEFT JOIN attempt_path ON attempt_path.attempt_id = attempt.id WHERE attempt.ended IS NULL
+        `).all();
+        const collision = requestedPaths.length > 0 && activePaths.some(({ path }) =>
+          typeof path !== "string" || requestedPaths.some((requested) => overlaps(requested, path)),
+        );
+        if (latest?.ended === null || capacity?.occupied !== 0 || Number(capacity.active) >= maxConcurrent || collision) {
           // Expiry is not proof that a prior process has stopped.
           result = { kind: "busy" };
         } else if (latest?.status === "merged" || latest?.status === "blocked" || latest?.status === "paused") {
@@ -160,6 +185,8 @@ export function openExecutionStore(path: string) {
             INSERT INTO attempt (id, issue_id, owner, worktree, base_sha, ordinal, status, started, expires)
             VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?)
           `).run(lease.id, lease.issueId, lease.owner, worktree, lease.baseSha, (latest?.number ?? 0) + 1, lease.now, lease.expires);
+          const insertPath = database.prepare("INSERT INTO attempt_path (attempt_id, path) VALUES (?, ?)");
+          for (const path of requestedPaths) insertPath.run(lease.id, path);
           const attempt = getAttempt(lease.id);
           if (!attempt) throw new Error("Attempt is missing after insertion");
           result = { kind: "acquired", attempt };
@@ -257,5 +284,5 @@ export function openExecutionStore(path: string) {
     return { attempts, usage };
   }
 
-  return { getAttempt, latestAttempts, acquire, renew, advance, finish, expired, reconcileStopped, recordUsage, report, close: () => database.close() };
+  return { getAttempt, latestAttempts, attemptPaths, acquire, renew, advance, finish, expired, reconcileStopped, recordUsage, report, close: () => database.close() };
 }

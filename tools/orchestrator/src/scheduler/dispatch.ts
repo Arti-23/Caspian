@@ -1,0 +1,129 @@
+import { randomUUID } from "node:crypto";
+import type { BacklogIssue, createGithubBacklog } from "../adapters/github-backlog.ts";
+import type { createGitWorktrees } from "../adapters/git-worktrees.ts";
+import type { openExecutionStore } from "../state/executions.ts";
+import { selectIssues, type ScheduledIssue } from "./select.ts";
+
+type IssueScope = { paths: readonly string[]; protected: boolean };
+type Store = ReturnType<typeof openExecutionStore>;
+type DispatchOptions = {
+  backlog: ReturnType<typeof createGithubBacklog>;
+  worktrees: ReturnType<typeof createGitWorktrees>;
+  store: Store;
+  scopes: ReadonlyMap<number, IssueScope>;
+  owner: string;
+  clock?: () => number;
+  leaseMs: number;
+};
+
+type Assignment = {
+  issue: number;
+  attempt: NonNullable<ReturnType<Store["getAttempt"]>>;
+};
+
+type DispatchResult = {
+  assignments: Assignment[];
+  failures: { issue: number; stage: "worktree" | "lease" | "cleanup" }[];
+};
+
+function dependencies(body: string): string[] | undefined {
+  const lines = body.split(/\r?\n/u);
+  const start = lines.findIndex((line) => line.trim() === "## Dependencias");
+  if (start === -1) return undefined;
+  const end = lines.findIndex((line, index) => index > start && /^##\s/u.test(line));
+  const block = lines.slice(start + 1, end === -1 ? undefined : end).join("\n").trim();
+  if (/^(?:—|-|ninguna|sin dependencias)\.?$/iu.test(block)) return [];
+  if (!/^(?:[A-Z][A-Z0-9-]*\d\s+\(#[1-9]\d*\)(?:\s*(?:,\s*|\n\s*)|$))+$/u.test(block)) return undefined;
+  return [...new Set([...block.matchAll(/\(#([1-9]\d*)\)/gu)].map((match) => match[1]!))];
+}
+
+function priority(body: string): number | undefined {
+  const value = /^Prioridad propuesta:\s*P([0-9])\b/mu.exec(body)?.[1];
+  return value === undefined ? undefined : 9 - Number(value);
+}
+
+function stateFor(issue: BacklogIssue, latest: ReturnType<Store["getAttempt"]>, actionable: boolean): ScheduledIssue["state"] {
+  if (latest && latest.ended === null) return latest.status as "running" | "reviewing" | "checks";
+  if (issue.state === "closed") return issue.stateReason === "completed" ? "merged" : "blocked";
+  if (latest?.status === "merged") return "blocked";
+  if (latest?.status === "blocked" || latest?.status === "paused") return latest.status;
+  return actionable ? "ready" : "proposed";
+}
+
+export async function dispatchReady(options: DispatchOptions): Promise<DispatchResult> {
+  if (!Number.isSafeInteger(options.leaseMs) || options.leaseMs < 1 || !options.owner.trim()) {
+    throw new RangeError("Invalid coordinator lease parameters");
+  }
+  const clock = options.clock ?? Date.now;
+
+  const remote = await options.backlog.list();
+  if (new Set(remote.map((issue) => issue.number)).size !== remote.length) {
+    throw new Error("GitHub returned duplicate issues; refresh the backlog before dispatch");
+  }
+
+  const attempts = options.store.latestAttempts();
+  const latest = new Map(attempts.map((attempt) => [attempt.issueId, attempt]));
+  const issues: ScheduledIssue[] = remote.map((issue) => {
+    const id = String(issue.number);
+    const attempt = latest.get(id);
+    const scope = options.scopes.get(issue.number);
+    const dependsOn = dependencies(issue.body);
+    const rank = priority(issue.body);
+    const known = /^<!-- caspian-backlog-id: [A-Z][A-Z0-9-]+ -->$/mu.test(issue.body);
+    return {
+      id,
+      state: stateFor(issue, attempt, known && Boolean(scope) && dependsOn !== undefined && rank !== undefined),
+      dependencies: dependsOn ?? [],
+      priority: rank ?? 0,
+      paths: attempt && attempt.ended === null ? options.store.attemptPaths(attempt.id) : scope?.paths ?? [],
+      protected: scope?.protected ?? true,
+      attempts: attempt?.number ?? 0,
+    };
+  });
+
+  const remoteIds = new Set(issues.map((issue) => issue.id));
+  for (const attempt of attempts) {
+    if (attempt.ended !== null || remoteIds.has(attempt.issueId)) continue;
+    issues.push({
+      id: attempt.issueId, state: "running", priority: 0, dependencies: [],
+      paths: options.store.attemptPaths(attempt.id), protected: true, attempts: attempt.number,
+    });
+  }
+
+  const selected = selectIssues(issues);
+  const output: DispatchResult = { assignments: [], failures: [] };
+  if (!selected.length) return output;
+  const base = options.worktrees.refreshDevelop();
+  for (const issueId of selected) {
+    const issue = Number(issueId);
+    const scope = options.scopes.get(issue)!;
+    const id = randomUUID();
+    let worktree: string;
+    try {
+      worktree = options.worktrees.create(issue, id, base);
+    } catch {
+      output.failures.push({ issue, stage: "worktree" });
+      continue;
+    }
+    let result: ReturnType<Store["acquire"]> | undefined;
+    try {
+      const now = clock();
+      result = options.store.acquire({
+        id, issueId, owner: options.owner, worktree, baseSha: base,
+        now, expires: now + options.leaseMs, paths: scope.paths,
+      });
+    } catch {
+      output.failures.push({ issue, stage: "lease" });
+    }
+    if (result?.kind === "acquired") {
+      output.assignments.push({ issue, attempt: result.attempt });
+    } else {
+      try {
+        if (!options.store.getAttempt(id)) options.worktrees.removeUnused(worktree, issue, id);
+      } catch {
+        output.failures.push({ issue, stage: "cleanup" });
+      }
+    }
+  }
+  return output;
+}

@@ -193,17 +193,19 @@ export function openExecutionStore(path: string) {
   function reconcileStopped(id: string, now: number, confirmation: string, verifiedIntegratedSha?: string | null): boolean {
     timestamp(now);
     if (!confirmation.trim()) throw new TypeError("Recovery requires confirmation that the attempt is stopped");
+    if (verifiedIntegratedSha === undefined) return false;
     return database.prepare(`
       UPDATE attempt SET
-        status = CASE WHEN status = 'checks' AND head_sha = ? AND checks IS NOT NULL
-          THEN 'merged' ELSE 'interrupted' END,
+        status = CASE WHEN ? IS NULL THEN 'interrupted'
+          WHEN status = 'checks' AND checks IS NOT NULL THEN 'merged' ELSE 'blocked' END,
         ended = ?,
-        error = CASE WHEN status = 'checks' AND head_sha = ? AND checks IS NOT NULL
-          THEN NULL ELSE ? END
+        error = CASE WHEN ? IS NULL THEN ?
+          WHEN status = 'checks' AND checks IS NOT NULL THEN NULL
+          ELSE 'Integration verified with incomplete check evidence' END
       WHERE id = ? AND ended IS NULL AND expires <= ?
-        AND (status <> 'checks' OR head_sha IS NULL OR (? = 1 AND (? IS NULL OR head_sha = ?)))
-    `).run(verifiedIntegratedSha ?? null, now, verifiedIntegratedSha ?? null, confirmation, id, now,
-      Number(verifiedIntegratedSha !== undefined), verifiedIntegratedSha ?? null, verifiedIntegratedSha ?? null).changes === 1;
+        AND (? IS NULL OR head_sha = ?)
+    `).run(verifiedIntegratedSha, now, verifiedIntegratedSha, confirmation, id, now,
+      verifiedIntegratedSha, verifiedIntegratedSha).changes === 1;
   }
 
   function recordUsage(id: string, eventId: string, role: Role, occurred: number, usage: Usage | null): boolean {

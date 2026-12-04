@@ -22,8 +22,7 @@ test("una lease persiste tras reiniciar y no se reasigna hasta confirmar la para
     const child = [
       "const { openExecutionStore } = await import(process.argv[1])",
       "const db = openExecutionStore(process.argv[2])",
-      "if (db.acquire(JSON.parse(process.argv[3])).kind !== 'acquired') process.exitCode = 1",
-      "db.close()",
+      "process.exit(db.acquire(JSON.parse(process.argv[3])).kind === 'acquired' ? 0 : 1)",
     ].join("; ");
     execFileSync(process.execPath, ["--input-type=module", "-e", child, storeUrl, path, JSON.stringify(lease())]);
     const store = openExecutionStore(path);
@@ -39,8 +38,10 @@ test("una lease persiste tras reiniciar y no se reasigna hasta confirmar la para
       assert.deepEqual(store.expired(249), []);
       assert.equal(store.expired(250)[0].id, "attempt-1");
       assert.equal(store.finish("attempt-1", "coordinator-1", 250, "failed"), false);
-      assert.equal(store.reconcileStopped("attempt-1", 250, "Proceso sintético terminado"), true);
-      assert.equal(another.reconcileStopped("attempt-1", 250, "Proceso sintético terminado"), false);
+      assert.equal(store.reconcileStopped("attempt-1", 250, "Proceso sintético terminado"), false);
+      assert.equal(another.acquire(retry).kind, "busy");
+      assert.equal(store.reconcileStopped("attempt-1", 250, "Proceso sintético terminado", null), true);
+      assert.equal(another.reconcileStopped("attempt-1", 250, "Proceso sintético terminado", null), false);
       assert.equal(another.acquire(retry).attempt.number, 2);
       assert.equal(store.acquire(retry).kind, "existing");
     } finally {
@@ -98,5 +99,19 @@ test("aplica la capacidad y el límite de intentos al confirmar leases", () => {
     assert.deepEqual(store.latestAttempts().map(row => [row.issueId, row.number, row.status]), [
       ["AUTO-02", 4, "failed"], ["OTHER", 1, "paused"], ["THIRD", 1, "running"],
     ]);
+  } finally { store.close(); }
+});
+
+test("una integración comprobada sin evidencia local queda bloqueada y no se repite", () => {
+  const store = openExecutionStore(":memory:");
+  try {
+    assert.equal(store.acquire(lease()).kind, "acquired");
+    assert.equal(store.advance("attempt-1", "coordinator-1", 120, "reviewing", { headSha: "synthetic-head" }), true);
+    assert.equal(store.reconcileStopped("attempt-1", 200, "Proceso sintético terminado"), false);
+    const retry = lease({ id: "attempt-2", now: 200, expires: 300 });
+    assert.equal(store.acquire(retry).kind, "busy");
+    assert.equal(store.reconcileStopped("attempt-1", 200, "Proceso sintético terminado", "synthetic-head"), true);
+    assert.equal(store.getAttempt("attempt-1").status, "blocked");
+    assert.equal(store.acquire(retry).kind, "settled");
   } finally { store.close(); }
 });

@@ -98,6 +98,8 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
         promptFor: () => "Implementación sintética",
         run: async ({ args }) => {
           const mode = args[args.indexOf("--sandbox") + 1];
+          assert.equal(args[args.indexOf("--model") + 1], "gpt-6.2-sol");
+          assert.ok(args.includes(mode === "workspace-write" ? 'model_reasoning_effort="medium"' : 'model_reasoning_effort="high"'));
           modes.push(mode);
           return mode === "workspace-write"
             ? { status: "interrupted", reason: "terminated" }

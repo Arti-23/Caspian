@@ -1,4 +1,5 @@
 import { runCodexProcess } from "../adapters/codex-process.ts";
+import { runRoutedCodex } from "../model-routing.ts";
 import { dispatchReady } from "./dispatch.ts";
 import { handleInterruption } from "./interruptions.ts";
 
@@ -36,13 +37,14 @@ export async function dispatchAndExecute(options: ExecutionOptions) {
     if (!store.claimLaunch(attempt.id, owner, started, started + requiredMs)) {
       return { issue, status: "unclaimed" as const };
     }
-    const result = await run({
-      executable, cwd: attempt.worktree, timeoutMs, signal,
-      args: [
-        "-a", "never", "exec", "--sandbox", "workspace-write", "-c", "forced_login_method=chatgpt",
-        "--ephemeral", "--json", "--", prompt,
-      ],
-    }, { dryRun: false });
+    const { result } = await runRoutedCodex(
+      { executable, cwd: attempt.worktree, timeoutMs, signal, prompt },
+      "implementation", attempt.number - 1, { dryRun: false, run },
+    );
+    if (!result) {
+      const recorded = store.finish(attempt.id, owner, now(), "blocked", { error: "Model launch was not admitted" });
+      return { issue, status: "blocked" as const, recorded };
+    }
     if (result.status === "interrupted") {
       const recorded = await handleInterruption({
         store, attempt, interruption: result, executable, diagnosticTimeoutMs,

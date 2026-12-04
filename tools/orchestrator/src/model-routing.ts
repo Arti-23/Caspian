@@ -32,13 +32,13 @@ export async function runRoutedCodex(
   invocation: RoutedInvocation,
   task: Task,
   completedAttempts: number,
-  options: { dryRun: boolean; finding?: Finding },
+  options: { dryRun: boolean; finding?: Finding; run?: typeof runCodexProcess },
 ) {
   const selection = selectModel(task, completedAttempts, options.finding);
   if (selection.kind !== "codex") return { selection };
   const { prompt, ...process } = invocation;
   const sandbox = task === "implementation" ? "workspace-write" : "read-only";
-  const result = await runCodexProcess({
+  const result = await (options.run ?? runCodexProcess)({
     ...process,
     args: [
       "-a", "never", "exec", "--model", selection.model,

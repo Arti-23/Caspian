@@ -1,4 +1,5 @@
 import { runCodexProcess, type ProcessResult } from "../adapters/codex-process.ts";
+import { runRoutedCodex } from "../model-routing.ts";
 import type { openExecutionStore } from "../state/executions.ts";
 
 type Store = ReturnType<typeof openExecutionStore>;
@@ -44,19 +45,15 @@ export async function handleInterruption(options: Options) {
   // This transition claims the one diagnostic slot while retaining the implementation lease.
   if (!store.claimTimeoutDiagnostic(id, owner, started)) return false;
   const run = options.run ?? runCodexProcess;
-  const result = await run({
+  const { result } = await runRoutedCodex({
     executable: options.executable, cwd: worktree, timeoutMs: diagnosticTimeoutMs, signal,
-    args: [
-      "-a", "never", "exec", "--sandbox", "read-only", "-c", "forced_login_method=chatgpt",
-      "--ephemeral", "--json", "--",
-      "Diagnose why the preceding Caspian attempt timed out. Inspect only the assigned worktree. " +
-        "Report evidence and whether a retry would be justified. Do not edit files.",
-    ],
-  }, { dryRun: false });
-  if (result.status === "interrupted" && result.reason === "stop-unverified") {
+    prompt: "Diagnose why the preceding Caspian attempt timed out. Inspect only the assigned worktree. " +
+      "Report evidence and whether a retry would be justified. Do not edit files.",
+  }, "localizedFailure", attempt.number - 1, { dryRun: false, run });
+  if (result?.status === "interrupted" && result.reason === "stop-unverified") {
     return store.markStopUnverified(id, owner);
   }
-  const usage = result.status === "exited" && result.turn.status === "completed" ? result.turn.usage : null;
+  const usage = result?.status === "exited" && result.turn.status === "completed" ? result.turn.usage : null;
   store.recordUsage(id, "timeout-diagnostic", "coordinator", now(), usage);
   return store.finish(id, owner, now(), signal?.aborted ? "paused" : "blocked", {
     error: usage ? "Diagnostic completed; retry requires verified evidence" : "Diagnostic did not complete",

@@ -54,6 +54,14 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
     git(["config", "extensions.worktreeConfig", "true"]);
     git(["config", "--worktree", "http.followRedirects", "true"]);
     assert.throws(() => worktrees.refreshDevelop(), /transport overrides/u);
+    let requestedTokens = 0;
+    const publisher = worktrees.publisher(async () => {
+      requestedTokens += 1;
+      return "synthetic";
+    }, async () => true);
+    await assert.rejects(publisher.execute("close-issue", worktrees.developSha()), /forbidden/u);
+    assert.equal(requestedTokens, 0);
+    await assert.rejects(publisher.execute("push-develop", worktrees.developSha()), /transport overrides/u);
     git(["config", "--worktree", "--unset", "http.followRedirects"]);
     const redirect = "remote.https://github.com/Arti-23/caspian-automation-sandbox.git.url";
     git(["config", "--worktree", redirect, "https://example.invalid/other"]);

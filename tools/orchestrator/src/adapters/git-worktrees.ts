@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { createGithubPublisher } from "./github-publisher.ts";
 
 type WorktreeOptions = {
   repository: string;
@@ -18,9 +19,9 @@ export function createGitWorktrees(options: WorktreeOptions) {
   env.GIT_TERMINAL_PROMPT = "0";
   env.GIT_CONFIG_NOSYSTEM = "1";
   env.GIT_CONFIG_GLOBAL = process.platform === "win32" ? "NUL" : "/dev/null";
-  function git(args: string[]): string {
+  function git(args: string[], environment = env): string {
     return execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], {
-      cwd: checkout, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 15_000,
+      cwd: checkout, env: environment, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 15_000,
     }).trimEnd();
   }
   const remote = "https://github.com/" + options.repository;
@@ -44,20 +45,53 @@ export function createGitWorktrees(options: WorktreeOptions) {
     }
   }
 
-  function refreshDevelop(): string {
+  const url = remote + ".git";
+
+  function assertTransportConfiguration(): void {
     const configuration = git(["config", "--includes", "--name-only", "--list"]).split(/\r?\n/u);
-    const url = remote + ".git";
     const remoteName = "remote." + url.toLowerCase() + ".";
     if (configuration.some((name) => /^(?:url|http|credential|include|includeif)\./iu.test(name) ||
       name.toLowerCase().startsWith(remoteName))) {
       throw new Error("The checkout contains Git transport overrides");
     }
+  }
+
+  function refreshDevelop(): string {
+    assertTransportConfiguration();
     git([
       "-c", "credential.helper=", "-c", "http.followRedirects=false",
       "fetch", "--no-tags", "--no-recurse-submodules", url,
       "refs/heads/develop:refs/remotes/origin/develop",
     ]);
     return developSha();
+  }
+
+  function publisher(
+    installationToken: () => Promise<string>,
+    isValidatedAdvance: (repository: string, sha: string) => Promise<boolean>,
+  ) {
+    return createGithubPublisher({
+      repository: options.repository,
+      installationToken,
+      isValidatedAdvance,
+      push: async (_, refspec, token) => {
+        assertTransportConfiguration();
+        const authorization = Buffer.from("x-access-token:" + token, "utf8").toString("base64");
+        try {
+          git([
+            "-c", "credential.helper=", "-c", "http.followRedirects=false", "-c", "push.followTags=false",
+            "push", "--no-signed", "--recurse-submodules=no", url, refspec,
+          ], {
+            ...env, GIT_CONFIG_COUNT: "1",
+            GIT_CONFIG_KEY_0: "http." + url + ".extraHeader",
+            GIT_CONFIG_VALUE_0: "Authorization: Basic " + authorization,
+          });
+        } catch {
+          // The child error may contain transport details. Keep the credential local.
+          throw new Error("GitHub Publisher push failed");
+        }
+      },
+    });
   }
 
   function plannedPath(issue: number, id: string): string {
@@ -86,5 +120,5 @@ export function createGitWorktrees(options: WorktreeOptions) {
     git(["worktree", "remove", actual]);
   }
 
-  return { repository: options.repository.toLowerCase(), developSha, refreshDevelop, containsIntegratedCommit, plannedPath, create, removeUnused };
+  return { repository: options.repository.toLowerCase(), developSha, refreshDevelop, containsIntegratedCommit, plannedPath, create, removeUnused, publisher };
 }

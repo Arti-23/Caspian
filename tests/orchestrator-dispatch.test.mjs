@@ -104,7 +104,6 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
         owner: "coordinator", clock: () => 1, leaseMs: 30_000, executable: "synthetic",
         timeoutMs: 1000, diagnosticTimeoutMs: 1000, allowWorkers: () => true,
         promptFor: () => "Implementación sintética",
-        verifyRetry: (_, message) => message === "Informe sintético",
         run: async ({ args, cwd }) => {
           const mode = args[args.indexOf("--sandbox") + 1];
           assert.equal(args[args.indexOf("--model") + 1], "gpt-6.2-sol");
@@ -115,7 +114,8 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
           }
           modes.push(mode);
           if (mode === "workspace-write") {
-            await writeFile(join(cwd, "partial.txt"), "avance sintético");
+            await mkdir(join(cwd, "docs", "design"), { recursive: true });
+            await writeFile(join(cwd, "docs", "design", "partial.txt"), "avance sintético");
             return { status: "interrupted", reason: "terminated" };
           }
           return { status: "exited", exitCode: 0, turn: {
@@ -137,7 +137,7 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
         ...options, clock: () => 2,
         run: async ({ args, cwd }) => {
           assert.equal(cwd, attempt.worktree);
-          assert.equal(await readFile(join(cwd, "partial.txt"), "utf8"), "avance sintético");
+          assert.equal(await readFile(join(cwd, "docs", "design", "partial.txt"), "utf8"), "avance sintético");
           assert.match(args.at(-1), /Informe sintético/u);
           return { status: "exited", exitCode: 0, turn: {
             status: "completed", usage: { inputTokens: 2, cachedInputTokens: 0, outputTokens: 1 },
@@ -147,7 +147,7 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
       const [{ attempt: retried }] = next.assignments;
       assert.equal(retried.number, 2);
       assert.equal(executionStore.getAttempt(retried.id).status, "reviewing");
-      await rm(join(retried.worktree, "partial.txt"));
+      await rm(join(retried.worktree, "docs", "design", "partial.txt"));
       worktrees.removeUnused(attempt.worktree, 4, attempt.id);
     } finally {
       executionStore.close();

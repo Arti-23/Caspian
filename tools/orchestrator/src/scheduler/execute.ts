@@ -44,6 +44,9 @@ export async function dispatchAndExecute(options: ExecutionOptions) {
       const recorded = store.finishUnlaunched(attempt.id, owner, now(), "blocked", "Worker prompt could not be prepared");
       return { issue, status: "blocked" as const, recorded };
     }
+    const scope = store.attemptPaths(attempt.id);
+    const progress = () => options.worktrees.scopedProgress(issue, attempt.worktree, attempt.baseSha, scope);
+    const initialProgress = progress();
     const started = now();
     if (!store.claimLaunch(attempt.id, owner, started, started + requiredMs)) {
       const recorded = store.finishUnlaunched(attempt.id, owner, started, "blocked", "Worker launch was not claimed");
@@ -60,8 +63,14 @@ export async function dispatchAndExecute(options: ExecutionOptions) {
     if (result.status === "interrupted") {
       const recorded = await handleInterruption({
         store, attempt, interruption: result, executable, diagnosticTimeoutMs,
-        allowDiagnostic: allowed, verifyRetry: options.verifyRetry, signal, clock: now, run,
+        allowDiagnostic: allowed, signal, clock: now, run,
         worker: { timeoutMs, task: prompt },
+        verifyRetry: (previous, message) => {
+          const current = progress();
+          return Boolean(initialProgress && current?.hasChanges &&
+            current.fingerprint !== initialProgress.fingerprint &&
+            (options.verifyRetry?.(previous, message) ?? true));
+        },
       });
       return { issue, status: result.reason, recorded };
     }

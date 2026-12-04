@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createGithubPublisher } from "./github-publisher.ts";
@@ -151,6 +152,27 @@ export function createGitWorktrees(options: WorktreeOptions) {
     return location;
   }
 
+  function scopedProgress(issue: number, worktree: string, base: string, scope: readonly string[]) {
+    try {
+      const location = resume(issue, worktree, base);
+      const scopedGit = (args: string[]) => git(["--no-replace-objects", "-C", location, ...args]);
+      const changed = scopedGit(["diff", "--name-only", "--no-renames", "-z", base, "--"]);
+      const untracked = scopedGit(["ls-files", "--others", "--exclude-standard", "-z"]);
+      const paths = (changed + untracked).split("\0").filter(Boolean);
+      if (paths.some((path) => !scope.some((allowed) => {
+        const normalized = path.toLowerCase();
+        return normalized === allowed || normalized.startsWith(allowed + "/");
+      }))) return undefined;
+      const diff = scopedGit(["diff", "--binary", "--no-ext-diff", "--no-textconv", "--no-renames", base, "--"]);
+      return {
+        hasChanges: paths.length > 0,
+        fingerprint: createHash("sha256").update(JSON.stringify([diff, untracked])).digest("hex"),
+      };
+    } catch {
+      return undefined;
+    }
+  }
+
   function removeUnused(path: string, issue: number, id: string): void {
     const expected = plannedPath(issue, id);
     const actual = realpathSync.native(path);
@@ -161,5 +183,5 @@ export function createGitWorktrees(options: WorktreeOptions) {
     git(["worktree", "remove", actual]);
   }
 
-  return { repository: options.repository.toLowerCase(), developSha, refreshDevelop, containsIntegratedCommit, plannedPath, create, resume, removeUnused, publisher };
+  return { repository: options.repository.toLowerCase(), developSha, refreshDevelop, containsIntegratedCommit, plannedPath, create, resume, scopedProgress, removeUnused, publisher };
 }

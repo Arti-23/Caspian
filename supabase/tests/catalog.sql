@@ -252,7 +252,7 @@ declare
   first_slug text;
 begin
   if not exists (select 1 from public.catalog_page('LIENZO', 'cartucheras', true)
-      where slug = 'cartuchera-lienzo' and price_cents = 1250000 and available)
+      where slug = 'cartuchera-lienzo' and price_cents = 1100000 and available)
     or exists (select 1 from public.catalog_page('neceser-de-muestra'))
     or exists (select 1 from public.catalog_page('', 'coleccion-en-preparacion'))
     or exists (select 1 from public.catalog_page('oferta', '', true))

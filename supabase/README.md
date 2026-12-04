@@ -10,7 +10,11 @@ Get-Content -Raw supabase/tests/catalog.sql | docker exec -i supabase_db_db-01 p
 
 El reset recrea la base local. La prueba SQL verifica los roles anónimo, autenticado sin membresía y miembro de gestión. También verifica los límites de precio y descuento, la obligación de asignar un destino a cada promoción y la presencia de variantes al publicar un producto. Sus datos de prueba se revierten al terminar.
 
-Los importes fijos y los precios se guardan en centavos de ARS. Cada promoción tiene un producto o una categoría como destino. El catálogo usa una variante predeterminada para los productos simples y variantes con atributos para los productos configurables.
+```powershell
+Get-Content -Raw supabase/tests/promotions.sql | docker exec -i supabase_db_db-01 psql -U postgres -v ON_ERROR_STOP=1
+```
+
+Los importes fijos y los precios se guardan en centavos de ARS. Cada promoción tiene un producto o una categoría como destino. Se aplica el mayor ahorro por variante, sin acumular descuentos. Los porcentajes se redondean al centavo más cercano, con medio centavo hacia arriba. El descuento nunca supera el precio. Ante un empate se prefiere la promoción directa del producto. El catálogo usa una variante predeterminada para los productos simples y variantes con atributos para los productos configurables.
 
 El bucket `store-media` es privado. Las rutas de carga, vista previa y borrado requieren membresía. La entrega pública consulta la visibilidad vigente en cada solicitud y desactiva la caché. Las rutas de los archivos del seed son referencias sintéticas.
 

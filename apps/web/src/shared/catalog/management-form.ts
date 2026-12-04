@@ -24,7 +24,7 @@ export function parseCategoryForm(form: FormData) {
   return { id: id || null, revision, name, slug, published: form.get("published") === "on" };
 }
 
-function priceCents(text: string) {
+export function priceCents(text: string) {
   if (!/^\d{1,8}(?:[.,]\d{1,2})?$/u.test(text)) return;
   const [units, cents = ""] = text.split(/[.,]/u);
   const amount = Number(units) * 100 + Number(cents.padEnd(2, "0"));

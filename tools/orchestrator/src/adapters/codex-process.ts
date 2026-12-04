@@ -17,7 +17,7 @@ export type CodexInvocation = {
 export type ProcessResult =
   | { status: "dry-run" }
   | { status: "exited"; exitCode: number; turn: CodexTurn }
-  | { status: "interrupted"; reason: "cancelled" | "terminated" | "process-error" };
+  | { status: "interrupted"; reason: "cancelled" | "terminated" | "process-error" | "stop-unverified" };
 
 function quoteWindowsArgument(argument: string): string {
   // Escape backslashes before quotes and before the closing delimiter.
@@ -76,7 +76,8 @@ export function runCodexProcess(
         const exitCode = Number(outcome.slice(5));
         resolve({ status: "exited", exitCode, turn: readCodexTurn(stdout, exitCode) });
       } else {
-        const reason = !error && (outcome === "cancelled" || outcome === "terminated") ? outcome : "process-error";
+        const reason = !error && (outcome === "cancelled" || outcome === "terminated")
+          ? outcome : stopRequested ? "stop-unverified" : "process-error";
         resolve({ status: "interrupted", reason });
       }
     });

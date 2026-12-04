@@ -161,7 +161,7 @@ export function runWslCodexProcess(invocation: CodexInvocation): Promise<Process
     child.once("close", async () => {
       finish();
       if (!await containment) {
-        resolve({ status: "interrupted", reason: "process-error" });
+        resolve({ status: "interrupted", reason: "stop-unverified" });
       } else if (reason) {
         resolve({ status: "interrupted", reason });
       } else if (workerStatus === "started\n" && exitCode !== null) {

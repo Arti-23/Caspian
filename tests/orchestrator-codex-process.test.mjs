@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, rmdir } from "node:fs/promises";
+import { mkdtemp, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { release, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -8,6 +8,29 @@ import { runCodexProcess } from "../tools/orchestrator/src/adapters/codex-proces
 
 const wsl = process.platform === "linux" && release().toLowerCase().includes("microsoft");
 const supportsProcessTree = process.platform === "win32" || wsl;
+const descendantProgram = [
+  'const { existsSync, writeFileSync } = require("node:fs")',
+  'const marker = process.argv[1]',
+  'writeFileSync(marker, String(process.pid))',
+  'setInterval(() => { if (existsSync(marker + ".check")) writeFileSync(marker + ".alive", "alive") }, 20)',
+  'setTimeout(() => process.exit(0), 6000)',
+].join("; ");
+
+async function assertDescendantStopped(marker, pid) {
+  if (wsl) {
+    // The synthetic child and the host see different PIDs.
+    await writeFile(marker + ".check", "");
+    await delay(150);
+    await assert.rejects(readFile(marker + ".alive"), { code: "ENOENT" });
+  } else {
+    assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+  }
+}
+
+async function removeProbe(directory, marker) {
+  for (const path of [marker, marker + ".check", marker + ".alive"]) await rm(path, { force: true });
+  await rmdir(directory);
+}
 
 function invocation(program, overrides = {}) {
   return { executable: process.execPath, args: ["-e", program], cwd: process.cwd(), timeoutMs: 2000, ...overrides };
@@ -16,7 +39,6 @@ function invocation(program, overrides = {}) {
 test("cierra el árbol aunque el proceso principal salga primero", { skip: !supportsProcessTree }, async () => {
   const directory = await mkdtemp(join(tmpdir(), "caspian-orphan-"));
   const marker = join(directory, "pid");
-  const descendant = 'require("node:fs").writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 6000)';
   const program = [
     'const { existsSync } = require("node:fs")',
     'require("node:child_process").spawn(process.execPath, ["-e", process.argv[1], process.argv[2]], { stdio: "inherit", detached: process.platform === "linux" }).unref()',
@@ -25,16 +47,15 @@ test("cierra el árbol aunque el proceso principal salga primero", { skip: !supp
 
   try {
     const result = await runCodexProcess(invocation(program, {
-      args: ["-e", program, descendant, marker],
+      args: ["-e", program, descendantProgram, marker],
       timeoutMs: 4000,
     }), { dryRun: false });
     assert.deepEqual(result, { status: "exited", exitCode: 7, turn: { status: "failed" } });
     const pid = Number(await readFile(marker, "utf8"));
     assert.ok(pid > 0);
-    assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+    await assertDescendantStopped(marker, pid);
   } finally {
-    await rm(marker, { force: true });
-    await rmdir(directory);
+    await removeProbe(directory, marker);
   }
 });
 
@@ -73,6 +94,15 @@ test("WSL distingue una señal de la salida legítima con código 125", { skip: 
   assert.deepEqual(result, { status: "interrupted", reason: "process-error" });
 });
 
+test("WSL oculta el gestor de usuario y los discos de Windows al agente", { skip: !wsl }, async () => {
+  const program = [
+    'const { existsSync } = require("node:fs")',
+    'if (["/run/user", "/run/dbus", "/mnt/c", "/sys/fs/cgroup/cgroup.procs"].some(existsSync)) process.exit(17)',
+  ].join("; ");
+  const result = await runCodexProcess(invocation(program), { dryRun: false });
+  assert.deepEqual(result, { status: "exited", exitCode: 0, turn: { status: "unmeasured" } });
+});
+
 test("el entorno del agente excluye credenciales del coordinador", { skip: !supportsProcessTree }, async () => {
   const prior = process.env.CASPIAN_COORDINATOR_CREDENTIAL_PROBE;
   process.env.CASPIAN_COORDINATOR_CREDENTIAL_PROBE = "synthetic";
@@ -108,10 +138,9 @@ for (const reason of ["cancelled", "terminated"]) {
     const directory = await mkdtemp(join(tmpdir(), "caspian-cancel-"));
     const marker = join(directory, "pid");
     const controller = new AbortController();
-    const descendant = 'require("node:fs").writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 6000)';
     const program = 'require("node:child_process").spawn(process.execPath, ["-e", process.argv[1], process.argv[2]], { stdio: "ignore", detached: process.platform === "linux" }); setTimeout(() => {}, 6000)';
     const running = runCodexProcess(invocation(program, {
-      args: ["-e", program, descendant, marker],
+      args: ["-e", program, descendantProgram, marker],
       timeoutMs: reason === "cancelled" ? 5000 : 2500,
       signal: controller.signal,
     }), { dryRun: false });
@@ -127,15 +156,14 @@ for (const reason of ["cancelled", "terminated"]) {
         }
       }
       assert.ok(pid > 0);
-      assert.doesNotThrow(() => process.kill(pid, 0));
+      if (!wsl) assert.doesNotThrow(() => process.kill(pid, 0));
       if (reason === "cancelled") controller.abort();
       assert.deepEqual(await running, { status: "interrupted", reason });
-      assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+      await assertDescendantStopped(marker, pid);
     } finally {
       controller.abort();
       await running;
-      await rm(marker, { force: true });
-      await rmdir(directory);
+      await removeProbe(directory, marker);
     }
   });
 }

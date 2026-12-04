@@ -1,6 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { readCodexTurn } from "./codex-events.ts";
@@ -65,6 +65,12 @@ async function emptyScope(unit: string): Promise<boolean> {
 
 export function runWslCodexProcess(invocation: CodexInvocation): Promise<ProcessResult> {
   if (!windowsInteropDisabled()) return Promise.resolve({ status: "interrupted", reason: "process-error" });
+  let dnsPath: string;
+  try {
+    dnsPath = realpathSync("/etc/resolv.conf");
+  } catch {
+    return Promise.resolve({ status: "interrupted", reason: "process-error" });
+  }
   const id = randomUUID();
   const unit = `caspian-codex-${id}.scope`;
   const home = homedir();
@@ -85,8 +91,14 @@ export function runWslCodexProcess(invocation: CodexInvocation): Promise<Process
       "--property=TimeoutStopSec=2s",
       `--property=RuntimeMaxSec=${invocation.timeoutMs + 1000}ms`,
       "--",
-      "/usr/bin/env", "-i", ...environment, process.execPath, "-e", launchWorker,
-      invocation.executable, ...invocation.args,
+      "/usr/bin/env", "-i", ...environment, "/usr/bin/bwrap",
+      "--bind", "/", "/",
+      "--tmpfs", "/run",
+      "--tmpfs", "/mnt",
+      "--tmpfs", "/sys/fs/cgroup",
+      "--ro-bind", "/etc/resolv.conf", dnsPath,
+      "--unshare-pid", "--proc", "/proc", "--dev", "/dev",
+      "--", process.execPath, "-e", launchWorker, "--", invocation.executable, ...invocation.args,
     ], { cwd: invocation.cwd, stdio: ["ignore", "pipe", "ignore", "pipe"] });
     // The supervisor reports status on fd 3. The worker receives only fds 0, 1 and 2.
     const control = child.stdio[3];
@@ -111,13 +123,13 @@ export function runWslCodexProcess(invocation: CodexInvocation): Promise<Process
       // A failed containment check must not hang on inherited pipes.
       void containment.then((empty) => {
         if (!empty) {
-          child.stdout.destroy();
+          child.stdout?.destroy();
           control?.destroy();
         }
       });
     };
 
-    child.stdout.on("data", (chunk: Buffer) => {
+    child.stdout?.on("data", (chunk: Buffer) => {
       stdoutSize += chunk.length;
       if (stdoutSize <= maxOutputBytes) output.push(chunk);
       else stop("process-error");

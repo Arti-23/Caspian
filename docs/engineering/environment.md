@@ -35,7 +35,7 @@ El [registro de arranque local](../BOOTSTRAP-LOCAL.md) recoge un `connect EACCES
 
 ### Ejecución del adaptador en WSL2
 
-La distribución de ejecución necesita `systemd` y un gestor de servicios de usuario activo. El adaptador inicia cada intento en un ámbito de procesos propio y comprueba que quede vacío antes de devolver el resultado. Activar `systemd` y deshabilitar el lanzamiento de programas de Windows en el `/etc/wsl.conf` de esa distribución, y reiniciar la distribución para aplicar la configuración.
+La distribución de ejecución necesita `systemd`, un gestor de servicios de usuario activo y `bubblewrap`. El adaptador inicia cada intento en un ámbito de procesos propio y comprueba que quede vacío antes de devolver el resultado. Con bubblewrap oculta los sockets del gestor, los controles de cgroups, los discos de Windows y los procesos externos al ámbito del agente. Activar `systemd` y deshabilitar el lanzamiento de programas de Windows en el `/etc/wsl.conf` de esa distribución, y reiniciar la distribución para aplicar la configuración.
 
 ```ini
 [boot]

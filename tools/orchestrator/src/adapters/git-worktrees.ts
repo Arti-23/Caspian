@@ -32,6 +32,18 @@ export function createGitWorktrees(options: WorktreeOptions) {
     return git(["rev-parse", "--verify", "refs/remotes/origin/develop^{commit}"]);
   }
 
+  function containsIntegratedCommit(commit: string, base: string): boolean {
+    const sha = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
+    if (!sha.test(commit) || !sha.test(base)) return false;
+    try {
+      if (git(["--no-replace-objects", "cat-file", "-t", commit]) !== "commit") return false;
+      git(["--no-replace-objects", "merge-base", "--is-ancestor", commit, base]);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function refreshDevelop(): string {
     const configuration = git(["config", "--includes", "--name-only", "--list"]).split(/\r?\n/u);
     const url = remote + ".git";
@@ -74,5 +86,5 @@ export function createGitWorktrees(options: WorktreeOptions) {
     git(["worktree", "remove", actual]);
   }
 
-  return { repository: options.repository.toLowerCase(), developSha, refreshDevelop, plannedPath, create, removeUnused };
+  return { repository: options.repository.toLowerCase(), developSha, refreshDevelop, containsIntegratedCommit, plannedPath, create, removeUnused };
 }

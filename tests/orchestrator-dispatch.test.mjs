@@ -85,10 +85,19 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
       scope(9, ["packages/extra"], boot),
       scope(10, ["packages/other"], boot),
     ]);
+    const legacyIntegrations = new Map([[1, { backlogId: "BOOT-01", sha: worktrees.developSha() }]]);
     const dispatch = (now, adapter = worktrees, state = store, leaseMs = 100) => dispatchReady({
       backlog, worktrees: { ...adapter, refreshDevelop: worktrees.developSha }, store: state, scopes,
-      owner: "coordinator-1", clock: typeof now === "function" ? now : () => now, leaseMs,
+      owner: "coordinator-1", clock: typeof now === "function" ? now : () => now, leaseMs, legacyIntegrations,
     });
+    for (const evidence of [undefined, new Map([[1, { backlogId: "BOOT-01", sha: "0".repeat(40) }]])]) {
+      const blocked = await dispatchReady({
+        backlog, worktrees: { ...worktrees, refreshDevelop: worktrees.developSha }, store,
+        scopes: new Map([[2, scopes.get(2)]]), legacyIntegrations: evidence,
+        owner: "coordinator-1", clock: () => 99, leaseMs: 100,
+      });
+      assert.deepEqual(blocked, { assignments: [], failures: [] });
+    }
     const partial = await dispatch(100, {
       ...worktrees,
       create: (number, id, base) => {

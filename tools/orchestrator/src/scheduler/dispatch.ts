@@ -17,6 +17,7 @@ type DispatchOptions = {
   worktrees: ReturnType<typeof createGitWorktrees>;
   store: Store;
   scopes: ReadonlyMap<number, IssueScope>;
+  legacyIntegrations?: ReadonlyMap<number, { backlogId: string; sha: string }>;
   owner: string;
   clock?: () => number;
   leaseMs: number;
@@ -64,9 +65,9 @@ function priority(body: string): number | undefined {
   return value === undefined ? undefined : 9 - Number(value);
 }
 
-function stateFor(issue: BacklogIssue, latest: ReturnType<Store["getAttempt"]>, actionable: boolean): ScheduledIssue["state"] {
+function stateFor(issue: BacklogIssue, latest: ReturnType<Store["getAttempt"]>, actionable: boolean, integrated: boolean): ScheduledIssue["state"] {
   if (latest && latest.ended === null) return latest.status as "running" | "reviewing" | "checks";
-  if (issue.state === "closed") return issue.stateReason === "completed" ? "merged" : "blocked";
+  if (issue.state === "closed") return integrated ? "merged" : "blocked";
   if (latest?.status === "merged") return "blocked";
   if (latest?.status === "blocked" || latest?.status === "paused") return latest.status;
   return actionable ? "ready" : "proposed";
@@ -89,6 +90,17 @@ export async function dispatchReady(options: DispatchOptions): Promise<DispatchR
   const attempts = options.store.latestAttempts();
   const latest = new Map(attempts.map((attempt) => [attempt.issueId, attempt]));
   const remoteIdentities = new Map(remote.map((issue) => [issue.number, backlogId(issue.body)]));
+  let base: string | undefined;
+  const integrated = (issue: BacklogIssue, attempt: ReturnType<Store["getAttempt"]>): boolean => {
+    if (issue.state !== "closed" || issue.stateReason !== "completed") return false;
+    const legacy = options.legacyIntegrations?.get(issue.number);
+    const identity = remoteIdentities.get(issue.number);
+    const scope = options.scopes.get(issue.number);
+    const sha = attempt
+      ? attempt.status === "merged" && identity === scope?.backlogId && attempt.headSha
+      : legacy && legacy.backlogId === identity && legacy.sha;
+    return Boolean(sha && options.worktrees.containsIntegratedCommit(sha, base ??= options.worktrees.refreshDevelop()));
+  };
   const issues: ScheduledIssue[] = remote.map((issue) => {
     const id = String(issue.number);
     const attempt = latest.get(id);
@@ -104,7 +116,7 @@ export async function dispatchReady(options: DispatchOptions): Promise<DispatchR
         remoteIdentities.get(dependency.issue) === dependency.backlogId);
     return {
       id,
-      state: stateFor(issue, attempt, known && dependenciesMatch && rank !== undefined),
+      state: stateFor(issue, attempt, known && dependenciesMatch && rank !== undefined, integrated(issue, attempt)),
       dependencies: (dependsOn ?? []).map((dependency) => String(dependency.issue)),
       priority: rank ?? 0,
       paths: attempt && attempt.ended === null ? options.store.attemptPaths(attempt.id) : scope?.paths ?? [],
@@ -125,7 +137,7 @@ export async function dispatchReady(options: DispatchOptions): Promise<DispatchR
   const selected = selectIssues(issues);
   const output: DispatchResult = { assignments: [], failures: [] };
   if (!selected.length) return output;
-  const base = options.worktrees.refreshDevelop();
+  base ??= options.worktrees.refreshDevelop();
   for (const issueId of selected) {
     const issue = Number(issueId);
     const scope = options.scopes.get(issue)!;

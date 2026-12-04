@@ -1,0 +1,231 @@
+import { DatabaseSync } from "node:sqlite";
+import type { CodexTurn } from "../adapters/codex-events.ts";
+import { maxAttempts, maxConcurrent } from "../scheduler/select.ts";
+
+type Phase = "running" | "reviewing" | "checks";
+type Outcome = "merged" | "failed" | "blocked" | "paused" | "interrupted";
+type Role = "planner" | "implementer" | "reviewer" | "coordinator";
+type Usage = Extract<CodexTurn, { status: "completed" }>["usage"];
+
+type Lease = {
+  id: string;
+  issueId: string;
+  owner: string;
+  worktree: string;
+  baseSha: string;
+  now: number;
+  expires: number;
+};
+
+type Attempt = {
+  id: string;
+  issueId: string;
+  owner: string;
+  worktree: string;
+  baseSha: string;
+  number: number;
+  status: Phase | Outcome;
+  started: number;
+  expires: number;
+  ended: number | null;
+  headSha: string | null;
+  review: string | null;
+  checks: string | null;
+  error: string | null;
+};
+
+type Evidence = Partial<Pick<Attempt, "headSha" | "review" | "checks" | "error">>;
+type Acquisition = { kind: "acquired" | "existing"; attempt: Attempt } | { kind: "busy" | "exhausted" | "settled" };
+
+const readAttempt = `
+  SELECT id, issue_id AS issueId, owner, worktree, base_sha AS baseSha, ordinal AS number,
+    status, started, expires, ended, head_sha AS headSha, review, checks, error
+  FROM attempt`;
+
+function timestamp(value: number): void {
+  if (!Number.isSafeInteger(value) || value < 0) throw new RangeError("Expected a timestamp in milliseconds");
+}
+
+function duration(now: number, expires: number): void {
+  timestamp(now);
+  timestamp(expires);
+  if (expires <= now) throw new RangeError("Lease expiration must be after the current time");
+}
+
+// The coordinator supplies sanitized evidence and performs process and Git checks before recording them.
+export function openExecutionStore(path: string) {
+  const database = new DatabaseSync(path, { timeout: 2_000 });
+  database.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS attempt (
+      id TEXT PRIMARY KEY NOT NULL,
+      issue_id TEXT NOT NULL,
+      owner TEXT NOT NULL,
+      worktree TEXT NOT NULL,
+      base_sha TEXT NOT NULL,
+      ordinal INTEGER NOT NULL CHECK (ordinal BETWEEN 1 AND ${maxAttempts}),
+      status TEXT NOT NULL CHECK (status IN ('running', 'reviewing', 'checks', 'merged', 'failed', 'blocked', 'paused', 'interrupted')),
+      started INTEGER NOT NULL CHECK (started >= 0),
+      expires INTEGER NOT NULL CHECK (expires > started),
+      ended INTEGER CHECK (ended >= started),
+      head_sha TEXT,
+      review TEXT,
+      checks TEXT,
+      error TEXT,
+      UNIQUE (issue_id, ordinal),
+      CHECK ((ended IS NULL) = (status IN ('running', 'reviewing', 'checks')))
+    ) STRICT;
+    CREATE UNIQUE INDEX IF NOT EXISTS active_issue ON attempt(issue_id) WHERE ended IS NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS active_worktree ON attempt(worktree) WHERE ended IS NULL;
+    CREATE TABLE IF NOT EXISTS usage (
+      attempt_id TEXT NOT NULL REFERENCES attempt(id),
+      event_id TEXT NOT NULL,
+      role TEXT NOT NULL CHECK (role IN ('planner', 'implementer', 'reviewer', 'coordinator')),
+      occurred INTEGER NOT NULL CHECK (occurred >= 0),
+      input INTEGER CHECK (input >= 0),
+      cached INTEGER CHECK (cached BETWEEN 0 AND input),
+      output INTEGER CHECK (output >= 0),
+      PRIMARY KEY (attempt_id, event_id),
+      CHECK ((input IS NULL) = (cached IS NULL) AND (input IS NULL) = (output IS NULL))
+    ) STRICT;
+  `);
+
+  function getAttempt(id: string): Attempt | undefined {
+    return database.prepare(readAttempt + " WHERE id = ?").get(id) as Attempt | undefined;
+  }
+
+  function latestAttempts(): Attempt[] {
+    return database.prepare(readAttempt + `
+      WHERE (issue_id, ordinal) IN (SELECT issue_id, MAX(ordinal) FROM attempt GROUP BY issue_id)
+      ORDER BY issue_id
+    `).all() as Attempt[];
+  }
+
+  function acquire(lease: Lease): Acquisition {
+    duration(lease.now, lease.expires);
+    if (![lease.id, lease.issueId, lease.owner, lease.worktree, lease.baseSha].every((text) => text.trim())) {
+      throw new TypeError("Lease identity and worktree are required");
+    }
+
+    database.exec("BEGIN IMMEDIATE");
+    try {
+      const existing = getAttempt(lease.id);
+      let result: Acquisition;
+      if (existing) {
+        if (existing.issueId !== lease.issueId || existing.owner !== lease.owner ||
+          existing.worktree !== lease.worktree || existing.baseSha !== lease.baseSha) {
+          throw new Error("Attempt ID was already used for a different lease");
+        }
+        result = { kind: "existing", attempt: existing };
+      } else {
+        const latest = database.prepare(readAttempt + " WHERE issue_id = ? ORDER BY ordinal DESC LIMIT 1")
+          .get(lease.issueId) as Attempt | undefined;
+        const capacity = database.prepare(`
+          SELECT COUNT(*) AS active, COUNT(CASE WHEN worktree = ? THEN 1 END) AS occupied
+          FROM attempt WHERE ended IS NULL
+        `).get(lease.worktree);
+        if (latest?.ended === null || capacity?.occupied !== 0 || Number(capacity.active) >= maxConcurrent) {
+          // Expiry is not proof that a prior process has stopped.
+          result = { kind: "busy" };
+        } else if (latest?.status === "merged" || latest?.status === "blocked" || latest?.status === "paused") {
+          result = { kind: "settled" };
+        } else if ((latest?.number ?? 0) >= maxAttempts) {
+          result = { kind: "exhausted" };
+        } else {
+          database.prepare(`
+            INSERT INTO attempt (id, issue_id, owner, worktree, base_sha, ordinal, status, started, expires)
+            VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?)
+          `).run(lease.id, lease.issueId, lease.owner, lease.worktree, lease.baseSha, (latest?.number ?? 0) + 1, lease.now, lease.expires);
+          const attempt = getAttempt(lease.id);
+          if (!attempt) throw new Error("Attempt is missing after insertion");
+          result = { kind: "acquired", attempt };
+        }
+      }
+      database.exec("COMMIT");
+      return result;
+    } catch (error) {
+      database.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  function renew(id: string, owner: string, now: number, expires: number): boolean {
+    duration(now, expires);
+    return database.prepare(`
+      UPDATE attempt SET expires = ?
+      WHERE id = ? AND owner = ? AND started <= ? AND expires > ? AND expires < ? AND ended IS NULL
+    `).run(expires, id, owner, now, now, expires).changes === 1;
+  }
+
+  function advance(id: string, owner: string, now: number, phase: Exclude<Phase, "running">, evidence: Evidence = {}): boolean {
+    timestamp(now);
+    const head = evidence.headSha ?? null;
+    return database.prepare(`
+      UPDATE attempt SET status = ?, head_sha = COALESCE(?, head_sha),
+        review = COALESCE(?, review), checks = COALESCE(?, checks)
+      WHERE id = ? AND owner = ? AND started <= ? AND expires > ? AND ended IS NULL
+        AND (status IN ('running', ?) OR (status = 'reviewing' AND ? = 'checks'))
+        AND (head_sha IS NULL OR ? IS NULL OR head_sha = ?)
+        AND (? <> 'checks' OR COALESCE(?, head_sha) IS NOT NULL)
+    `).run(phase, head, evidence.review ?? null, evidence.checks ?? null,
+      id, owner, now, now, phase, phase, head, head, phase, head).changes === 1;
+  }
+
+  function finish(id: string, owner: string, now: number, status: Outcome, evidence: Evidence = {}): boolean {
+    timestamp(now);
+    const head = evidence.headSha ?? null;
+    return database.prepare(`
+      UPDATE attempt SET status = ?, ended = ?, head_sha = COALESCE(?, head_sha),
+        review = COALESCE(?, review), checks = COALESCE(?, checks), error = ?
+      WHERE id = ? AND owner = ? AND started <= ? AND expires > ? AND ended IS NULL
+        AND (head_sha IS NULL OR ? IS NULL OR head_sha = ?)
+        AND (? <> 'merged' OR (status = 'checks' AND head_sha = ? AND checks IS NOT NULL))
+    `).run(status, now, head, evidence.review ?? null, evidence.checks ?? null, evidence.error ?? null,
+      id, owner, now, now, head, head, status, head).changes === 1;
+  }
+
+  function expired(now: number): Attempt[] {
+    timestamp(now);
+    return database.prepare(readAttempt + " WHERE ended IS NULL AND expires <= ? ORDER BY expires, id").all(now) as Attempt[];
+  }
+
+  // undefined means integration is unverified. null means the candidate is verified absent.
+  function reconcileStopped(id: string, now: number, confirmation: string, verifiedIntegratedSha?: string | null): boolean {
+    timestamp(now);
+    if (!confirmation.trim()) throw new TypeError("Recovery requires confirmation that the attempt is stopped");
+    return database.prepare(`
+      UPDATE attempt SET
+        status = CASE WHEN status = 'checks' AND head_sha = ? AND checks IS NOT NULL
+          THEN 'merged' ELSE 'interrupted' END,
+        ended = ?,
+        error = CASE WHEN status = 'checks' AND head_sha = ? AND checks IS NOT NULL
+          THEN NULL ELSE ? END
+      WHERE id = ? AND ended IS NULL AND expires <= ?
+        AND (status <> 'checks' OR head_sha IS NULL OR (? = 1 AND (? IS NULL OR head_sha = ?)))
+    `).run(verifiedIntegratedSha ?? null, now, verifiedIntegratedSha ?? null, confirmation, id, now,
+      Number(verifiedIntegratedSha !== undefined), verifiedIntegratedSha ?? null, verifiedIntegratedSha ?? null).changes === 1;
+  }
+
+  function recordUsage(id: string, eventId: string, role: Role, occurred: number, usage: Usage | null): boolean {
+    timestamp(occurred);
+    if (usage) for (const tokens of [usage.inputTokens, usage.cachedInputTokens, usage.outputTokens]) timestamp(tokens);
+    return database.prepare(`
+      INSERT INTO usage (attempt_id, event_id, role, occurred, input, cached, output)
+      VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (attempt_id, event_id) DO NOTHING
+    `).run(id, eventId, role, occurred,
+      usage?.inputTokens ?? null, usage?.cachedInputTokens ?? null, usage?.outputTokens ?? null).changes === 1;
+  }
+
+  function report(from: number, to: number) {
+    duration(from, to);
+    const attempts = database.prepare(readAttempt + " WHERE ended >= ? AND ended < ? ORDER BY ended, id").all(from, to) as Attempt[];
+    const usage = database.prepare(`
+      SELECT role, COUNT(*) - COUNT(input) AS unmeasured,
+        SUM(input) AS inputTokens, SUM(cached) AS cachedInputTokens, SUM(output) AS outputTokens
+      FROM usage WHERE occurred >= ? AND occurred < ? GROUP BY role ORDER BY role
+    `).all(from, to);
+    return { attempts, usage };
+  }
+
+  return { getAttempt, latestAttempts, acquire, renew, advance, finish, expired, reconcileStopped, recordUsage, report, close: () => database.close() };
+}

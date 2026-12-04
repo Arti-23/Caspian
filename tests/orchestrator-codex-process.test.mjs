@@ -1,22 +1,25 @@
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, rmdir } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { release, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { runCodexProcess } from "../tools/orchestrator/src/adapters/codex-process.ts";
 
+const wsl = process.platform === "linux" && release().toLowerCase().includes("microsoft");
+const supportsProcessTree = process.platform === "win32" || wsl;
+
 function invocation(program, overrides = {}) {
   return { executable: process.execPath, args: ["-e", program], cwd: process.cwd(), timeoutMs: 2000, ...overrides };
 }
 
-test("Windows cierra el árbol aunque el proceso principal salga primero", { skip: process.platform !== "win32" }, async () => {
+test("cierra el árbol aunque el proceso principal salga primero", { skip: !supportsProcessTree }, async () => {
   const directory = await mkdtemp(join(tmpdir(), "caspian-orphan-"));
   const marker = join(directory, "pid");
   const descendant = 'require("node:fs").writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 6000)';
   const program = [
     'const { existsSync } = require("node:fs")',
-    'require("node:child_process").spawn(process.execPath, ["-e", process.argv[1], process.argv[2]], { stdio: "inherit" }).unref()',
+    'require("node:child_process").spawn(process.execPath, ["-e", process.argv[1], process.argv[2]], { stdio: "inherit", detached: process.platform === "linux" }).unref()',
     'setInterval(() => { if (existsSync(process.argv[2])) process.exit(7) }, 20)',
   ].join("; ");
 
@@ -66,12 +69,12 @@ test("termina un proceso al vencer el timeout y permite cancelar", async () => {
 });
 
 for (const reason of ["cancelled", "terminated"]) {
-  test(`Windows termina también el proceso descendiente al devolver ${reason}`, { skip: process.platform !== "win32" }, async () => {
+  test(`termina también el proceso descendiente al devolver ${reason}`, { skip: !supportsProcessTree }, async () => {
     const directory = await mkdtemp(join(tmpdir(), "caspian-cancel-"));
     const marker = join(directory, "pid");
     const controller = new AbortController();
     const descendant = 'require("node:fs").writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 6000)';
-    const program = 'require("node:child_process").spawn(process.execPath, ["-e", process.argv[1], process.argv[2]], { stdio: "ignore" }); setTimeout(() => {}, 6000)';
+    const program = 'require("node:child_process").spawn(process.execPath, ["-e", process.argv[1], process.argv[2]], { stdio: "ignore", detached: process.platform === "linux" }); setTimeout(() => {}, 6000)';
     const running = runCodexProcess(invocation(program, {
       args: ["-e", program, descendant, marker],
       timeoutMs: reason === "cancelled" ? 5000 : 2500,

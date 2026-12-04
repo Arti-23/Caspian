@@ -1,9 +1,11 @@
 import { execFile } from "node:child_process";
+import { release } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readCodexTurn, type CodexTurn } from "./codex-events.ts";
+import { runWslCodexProcess } from "./codex-wsl-process.ts";
 
-type CodexInvocation = {
+export type CodexInvocation = {
   executable: string;
   args: readonly string[];
   cwd: string;
@@ -11,7 +13,7 @@ type CodexInvocation = {
   signal?: AbortSignal;
 };
 
-type ProcessResult =
+export type ProcessResult =
   | { status: "dry-run" }
   | { status: "exited"; exitCode: number; turn: CodexTurn }
   | { status: "interrupted"; reason: "cancelled" | "terminated" | "process-error" };
@@ -36,6 +38,10 @@ export function runCodexProcess(
     throw new RangeError("Codex requires a process timeout between 1 and 2147483647 milliseconds");
   }
 
+  if (process.platform === "linux" && release().toLowerCase().includes("microsoft")) {
+    return runWslCodexProcess(invocation);
+  }
+
   return new Promise((resolve) => {
     const windows = process.platform === "win32";
     const executable = windows
@@ -48,6 +54,7 @@ export function runCodexProcess(
       cwd: invocation.cwd,
       timeout: invocation.timeoutMs,
       signal: invocation.signal,
+      killSignal: "SIGKILL",
       maxBuffer: 4 * 1024 * 1024,
       windowsHide: true,
       encoding: "utf8",

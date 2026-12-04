@@ -43,6 +43,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     client.from("media_assets").select("id,alt_text").eq("kind", "image").eq("deleting", false).order("created_at"),
   ]);
   const theme = resolveStorefrontTheme({ ...settings.data?.branding, version: 1, name: settings.data?.display_name });
+  const imageOptions = new Map((images.data ?? []).map((image) => [image.id, image]));
+  const selectedImages = [settings.data?.logo_media_id, ...(banners.data ?? []).map((banner) => banner.media_id)];
+  for (const id of selectedImages) {
+    if (id && !imageOptions.has(id)) imageOptions.set(id, { id, alt_text: "Imagen actual" });
+  }
+  const availableImages = [...imageOptions.values()];
   return (
     <main className="mx-auto grid max-w-4xl gap-7 px-6 py-10">
       <header className="grid gap-3"><TextLink href="/gestion">Volver a gestión</TextLink><h1 className="text-3xl font-semibold">Ajustes de tienda</h1></header>
@@ -60,7 +66,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <label className="grid gap-1">Logo
               <select className="ui-field min-h-11 px-3 py-2" name="logo" defaultValue={settings.data?.logo_media_id ?? ""}>
                 <option value="">Predeterminado</option>
-                {images.data.map((image, index) => <option key={image.id} value={image.id}>{image.alt_text || "Imagen " + (index + 1)}</option>)}
+                {availableImages.map((image, index) => <option key={image.id} value={image.id}>{image.alt_text || "Imagen " + (index + 1)}</option>)}
               </select>
             </label>
             <fieldset className="grid gap-2 sm:grid-cols-2">
@@ -82,10 +88,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </BrandingForm>
           <section className="grid gap-3">
             <h2 className="text-xl font-semibold">Banners</h2>
-            <details><summary className="min-h-11">Nuevo banner</summary><BannerForm images={images.data} /></details>
+            <details><summary className="min-h-11">Nuevo banner</summary><BannerForm images={availableImages} /></details>
             {banners.data.map((banner) => <details key={banner.id}>
               <summary className="min-h-11">{banner.heading} · {banner.published ? "Publicado" : "Borrador"}</summary>
-              <BannerForm images={images.data} banner={banner} />
+              <BannerForm images={availableImages} banner={banner} />
             </details>)}
           </section>
         </>

@@ -2,12 +2,13 @@ import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
 import { cache } from "react";
+import { storefrontTheme } from "../../store-config";
 import { supabaseConfig } from "../supabase/config";
 import { resolveStorefrontTheme } from "../theme/resolve";
 
 export const loadPublicStore = cache(async () => {
   const config = supabaseConfig();
-  if (!config) return { theme: resolveStorefrontTheme(), logoId: null, whatsapp: null, banners: [] };
+  if (!config) return { theme: storefrontTheme, logoId: null, whatsapp: null, banners: [] };
   const client = createClient(config.url, config.publishableKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -17,7 +18,7 @@ export const loadPublicStore = cache(async () => {
   ]);
   const record = settings.data;
   return {
-    theme: resolveStorefrontTheme(record ? { ...record.branding, version: 1, name: record.display_name } : undefined),
+    theme: record ? resolveStorefrontTheme({ ...record.branding, version: 1, name: record.display_name }) : storefrontTheme,
     logoId: (record?.logo_media_id ?? null) as string | null,
     whatsapp: (record?.whatsapp_number ?? null) as string | null,
     banners: (banners.data ?? []) as { id: string; heading: string; media_id: string }[],

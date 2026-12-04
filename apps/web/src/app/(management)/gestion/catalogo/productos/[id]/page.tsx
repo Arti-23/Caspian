@@ -27,6 +27,11 @@ export default async function ProductPage({ params, searchParams }: {
   ]);
   const failed = categories.error || product?.error || library?.error;
   if (!failed && !create && !product?.data) notFound();
+  const attached = new Set((product?.data?.product_media ?? []).map((link) => link.media_id));
+  const assets = new Map((library?.data ?? []).map((asset) => [asset.id, asset]));
+  for (const id of attached) {
+    if (!assets.has(id)) assets.set(id, { id, alt_text: "Archivo asociado", kind: null });
+  }
   return (
     <main className="mx-auto grid max-w-3xl gap-6 px-6 py-10">
       <TextLink href="/gestion/catalogo">Volver al catálogo</TextLink>
@@ -39,16 +44,16 @@ export default async function ProductPage({ params, searchParams }: {
           <ProductEditor product={product?.data ?? undefined} categories={categories.data ?? []}
             initialVariants={product?.data?.variants ?? []}
             categoryIds={(product?.data?.product_categories ?? []).map((link) => link.category_id)} />
-          {product?.data && (library?.data?.length ?? 0) > 0 && (
+          {product?.data && assets.size > 0 && (
             <form action={saveProductMedia} className="grid max-w-lg gap-3">
               <input type="hidden" name="id" value={product.data.id} />
               <input type="hidden" name="revision" value={product.data.revision} />
               <fieldset className="grid gap-2">
                 <legend className="font-semibold">Archivos del producto</legend>
-                {library?.data?.map((asset, index) => (
+                {[...assets.values()].map((asset, index) => (
                   <label key={asset.id} className="flex min-h-11 items-center gap-2">
                     <input type="checkbox" name="media" value={asset.id}
-                      defaultChecked={product.data?.product_media.some((link) => link.media_id === asset.id)} />
+                      defaultChecked={attached.has(asset.id)} />
                     {asset.alt_text || (asset.kind === "video" ? "Video " : "Imagen ") + (index + 1)}
                   </label>
                 ))}

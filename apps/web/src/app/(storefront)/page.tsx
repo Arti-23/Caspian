@@ -2,6 +2,13 @@ import Image from "next/image";
 import { BrandLogo } from "../../shared/ui/brand-logo";
 import { loadPublicStore } from "../../shared/catalog/public-store";
 import { TextLink } from "../../shared/ui/text-link";
+import { publicSiteOrigin } from "../../shared/catalog/seo";
+
+export async function generateMetadata() {
+  const origin = publicSiteOrigin();
+  const { theme } = await loadPublicStore();
+  return { description: `Catálogo de ${theme.name}.`, alternates: { canonical: origin } };
+}
 
 export default async function HomePage() {
   const { theme, logoId, banners } = await loadPublicStore();

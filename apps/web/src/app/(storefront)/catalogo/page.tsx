@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import Image from "next/image";
 import { catalogFilters, catalogPageLink } from "../../../shared/catalog/public-filters";
 import { formatCatalogPrice } from "../../../shared/catalog/product-selection";
+import { publicSiteOrigin } from "../../../shared/catalog/seo";
 import { supabaseConfig } from "../../../shared/supabase/config";
 import { Button } from "../../../shared/ui/button";
 import { Card } from "../../../shared/ui/card";
@@ -9,7 +10,10 @@ import { Input } from "../../../shared/ui/input";
 import { TextLink } from "../../../shared/ui/text-link";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Catálogo" };
+export function generateMetadata() {
+  const origin = publicSiteOrigin();
+  return { title: "Catálogo", alternates: { canonical: origin && new URL("/catalogo", origin) } };
+}
 
 type Entry = {
   id: string; slug: string; name: string; description: string; price_cents: number;

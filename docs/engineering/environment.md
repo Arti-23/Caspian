@@ -1,5 +1,9 @@
 ﻿# Entorno local de ingeniería
 
+## URL pública de la tienda
+
+`SITE_URL` define el origen utilizado para las URL canónicas, el sitemap y los datos estructurados. Configurarlo con el origen público aprobado, por ejemplo `https://tienda.example`, únicamente en el entorno de producción. Sin ese origen, `robots.txt` solicita que no se rastree el entorno y la tienda omite las URL canónicas. Para probar SEO en local, usar el origen y puerto de la Web local.
+
 ## Requisitos
 
 - Windows con PowerShell y Git. Ejecutar los comandos desde la raíz del checkout o del worktree asignado.

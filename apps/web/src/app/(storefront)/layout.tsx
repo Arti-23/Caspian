@@ -5,7 +5,8 @@ import { loadPublicStore } from "../../shared/catalog/public-store";
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata() {
-  return { title: (await loadPublicStore()).theme.name };
+  const { theme } = await loadPublicStore();
+  return { title: { default: theme.name, template: `%s | ${theme.name}` } };
 }
 
 export default async function StorefrontLayout({ children }: { children: ReactNode }) {

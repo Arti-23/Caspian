@@ -10,6 +10,9 @@ import { Field } from "../../shared/ui/field";
 import { StatusBadge } from "../../shared/ui/status-badge";
 import { TextLink } from "../../shared/ui/text-link";
 import { storefrontTheme } from "../../store-config";
+import { privateMetadata } from "../../shared/catalog/seo";
+
+export const metadata = privateMetadata;
 
 function ThemeSample({ id, label, theme, brand }: {
   id: string;

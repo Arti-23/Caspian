@@ -1,7 +1,8 @@
 import { TextLink } from "../../../shared/ui/text-link";
+import { privateMetadata } from "../../../shared/catalog/seo";
 import { CartContents } from "./cart-contents";
 
-export const metadata = { title: "Carrito" };
+export const metadata = { title: "Carrito", ...privateMetadata };
 
 export default function CartPage() {
   return (

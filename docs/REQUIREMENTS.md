@@ -26,7 +26,7 @@ Fuente de verdad: cuestionario original de 48 respuestas y confirmaciones poster
 | 21 | Tailwind CSS. |
 | 22 | shadcn/ui + componentes propios. |
 | 23 | Zustand. |
-| 24 | Colores, logo y tipografía configurables. |
+| 24 | Logo y tipografía configurables en gestión. La persona titular ajusta los colores del tema en la configuración de la instalación. |
 | 25 | SEO completo: sitemap, metadata, datos estructurados. |
 | 26 | Sin PWA inicialmente. |
 | 27 | Monorepo/workspace: Next.js full stack + orquestador independiente. |

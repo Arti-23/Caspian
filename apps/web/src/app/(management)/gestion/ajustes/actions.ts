@@ -2,8 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { uuidPattern } from "../../../../shared/catalog/management-form";
-import { editableColors, caspianTheme } from "../../../../shared/theme/presets";
-import { resolveStorefrontTheme } from "../../../../shared/theme/resolve";
+import { fonts } from "../../../../shared/theme/presets";
 import { requireManagementAccess } from "../access";
 
 const path = "/gestion/ajustes";
@@ -25,17 +24,23 @@ export async function publishSettings(form: FormData) {
   const name = text(form, "name");
   const phone = text(form, "whatsapp");
   const logo = text(form, "logo");
-  const brand = {
-    version: 1, displayFont: text(form, "displayFont"), bodyFont: text(form, "bodyFont"),
-    colors: Object.fromEntries(editableColors.map((color) => [color, text(form, color)])),
-  };
+  const displayFont = text(form, "displayFont");
+  const bodyFont = text(form, "bodyFont");
   if (!name || name.length > 80 || (phone && !/^[1-9][0-9]{7,14}$/u.test(phone)) ||
+    !Object.hasOwn(fonts, displayFont) || !Object.hasOwn(fonts, bodyFont) ||
     (logo && !await activeImage(client, logo))) redirect(path + "?error=datos");
-  if (resolveStorefrontTheme({ ...brand, name }) === caspianTheme) redirect(path + "?error=contraste");
-  const { error } = await client.from("store_settings").upsert({
-    id: true, display_name: name, whatsapp_number: phone || null, logo_media_id: logo || null, branding: brand,
-  });
-  redirect(path + (error ? "?error=guardado" : "?ok=1"));
+
+  const current = await client.from("store_settings").select("branding").eq("id", true).maybeSingle();
+  if (current.error) redirect(path + "?error=guardado");
+  const values = {
+    display_name: name, whatsapp_number: phone || null, logo_media_id: logo || null,
+    branding: { ...current.data?.branding, version: 1, displayFont, bodyFont },
+  };
+  const result = current.data
+    ? await client.from("store_settings").update(values).eq("id", true)
+      .eq("branding", JSON.stringify(current.data.branding)).select("id").maybeSingle()
+    : await client.from("store_settings").insert({ id: true, ...values }).select("id").single();
+  redirect(path + (result.error || !result.data ? "?error=guardado" : "?ok=1"));
 }
 
 export async function saveBanner(form: FormData) {

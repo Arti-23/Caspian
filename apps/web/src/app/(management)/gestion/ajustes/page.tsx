@@ -1,4 +1,4 @@
-import { editableColors, fonts } from "../../../../shared/theme/presets";
+import { fonts } from "../../../../shared/theme/presets";
 import { resolveStorefrontTheme } from "../../../../shared/theme/resolve";
 import { Button } from "../../../../shared/ui/button";
 import { Input } from "../../../../shared/ui/input";
@@ -11,11 +11,6 @@ export const dynamic = "force-dynamic";
 
 type ImageOption = { id: string; alt_text: string };
 type Banner = { id: string; heading: string; media_id: string; position: number; published: boolean };
-
-const labels = {
-  background: "Fondo", selection: "Selección", primary: "Acción principal",
-  "primary-hover": "Acción al pasar el puntero", "primary-active": "Acción al presionar",
-};
 
 function BannerForm({ images, banner }: { images: ImageOption[]; banner?: Banner }) {
   return (
@@ -53,11 +48,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     <main className="mx-auto grid max-w-4xl gap-7 px-6 py-10">
       <header className="grid gap-3"><TextLink href="/gestion">Volver a gestión</TextLink><h1 className="text-3xl font-semibold">Ajustes de tienda</h1></header>
       {params.ok && <p role="status">Cambios guardados.</p>}
-      {params.error && <p role="alert">{params.error === "contraste" ? "Los colores elegidos no alcanzan el contraste requerido." :
-        params.error === "datos" ? "Revisá el nombre, el número y la imagen seleccionada." : "No pudimos guardar los cambios."}</p>}
+      {params.error && <p role="alert">{params.error === "datos" ? "Revisá el nombre, el número, la imagen y la tipografía." :
+        "No pudimos guardar los cambios."}</p>}
       {settings.error || banners.error || images.error ? <p role="alert">No pudimos cargar los ajustes.</p> : (
         <>
-          <BrandingForm>
+          <BrandingForm palette={theme.palette}>
             <label className="grid gap-1">Nombre de la tienda<Input name="name" defaultValue={theme.name} required maxLength={80} /></label>
             <label className="grid gap-1">WhatsApp con código de país
               <Input name="whatsapp" inputMode="tel" defaultValue={settings.data?.whatsapp_number ?? ""}
@@ -78,12 +73,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   </select>
                 </label>
               ))}
-            </fieldset>
-            <fieldset className="grid gap-2 sm:grid-cols-2">
-              <legend className="font-semibold">Colores</legend>
-              {editableColors.map((color) => <label key={color} className="grid gap-1">{labels[color]}
-                <Input type="color" name={color} defaultValue={theme.palette[color]} />
-              </label>)}
             </fieldset>
           </BrandingForm>
           <section className="grid gap-3">

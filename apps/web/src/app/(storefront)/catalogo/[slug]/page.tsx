@@ -49,17 +49,13 @@ export default async function ProductPage({ params }: ProductPageProps) {
   const structured = product && origin && path ? productStructuredData(product, new URL(path, origin),
     imageId ? new URL(`/media/${imageId}`, origin) : undefined) : null;
   return (
-    <main className="mx-auto grid max-w-6xl gap-7 px-6 py-10">
-      <TextLink href="/catalogo">Volver al catálogo</TextLink>
+    <main className="mx-auto grid max-w-7xl gap-5 px-4 pt-6 sm:gap-7 sm:px-8 sm:pt-9">
+      <TextLink href="/catalogo" className="w-fit text-sm">← Volver al catálogo</TextLink>
       {!product ? <p role="status">No pudimos cargar el producto.</p> : (
         <>
           {structured && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeStructuredData(structured) }} />}
-          <header className="grid gap-3">
-            <h1 className="theme-heading text-4xl">{product.name}</h1>
-            {product.description && <p className="max-w-prose whitespace-pre-line">{product.description}</p>}
-          </header>
           <ProductDetails key={product.id} media={product.media} variants={product.variants}
-            productName={product.name} slug={product.slug} />
+            productName={product.name} description={product.description} slug={product.slug} />
         </>
       )}
     </main>

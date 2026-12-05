@@ -11,19 +11,15 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const client = await requireManagementAccess();
   const [params, settings, banners, images] = await Promise.all([
     searchParams, client.from("store_settings").select("display_name,whatsapp_number,logo_media_id,branding").eq("id", true).maybeSingle(),
-    client.from("banners").select("id,heading,media_id,position,published").order("position").order("id"),
+    client.from("banners").select("id,heading,description,media_id,position,published").order("position").order("id"),
     client.from("media_assets").select("id,alt_text").eq("kind", "image").eq("deleting", false).order("created_at"),
   ]);
   const theme = resolveStorefrontTheme({ ...settings.data?.branding, version: 1, name: settings.data?.display_name });
-  const imageOptions = new Map((images.data ?? []).map((image) => [image.id, image]));
-  const selectedImages = (banners.data ?? []).map((banner) => banner.media_id);
-  for (const id of selectedImages) {
-    if (id && !imageOptions.has(id)) imageOptions.set(id, { id, alt_text: "Imagen actual" });
-  }
-  const availableImages = [...imageOptions.values()];
+  const availableImages = images.data ?? [];
   return (
     <main className="mx-auto grid max-w-4xl gap-7 px-6 py-10">
       <header className="grid gap-3"><TextLink href="/gestion">Volver a gestión</TextLink><h1 className="text-3xl font-semibold">Ajustes de tienda</h1></header>
+      <TextLink href="/gestion/ajustes/portada" className="w-fit">Configurar categorías y productos de portada</TextLink>
       {params.ok && <p role="status">Cambios guardados.</p>}
       {params.error && <p role="alert">{params.error === "datos" ? "Revisá los datos y la imagen del formulario." :
         "No pudimos guardar los cambios."}</p>}
@@ -38,6 +34,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </BrandingForm>
           <section className="grid gap-3">
             <h2 className="text-xl font-semibold">Banners</h2>
+            <p className="text-sm">El primer banner publicado por posición se usa como imagen principal de portada.</p>
             <details><summary className="min-h-11">Nuevo banner</summary><BannerForm key={banners.data.length} images={availableImages} /></details>
             {banners.data.map((banner) => <details key={banner.id}>
               <summary className="min-h-11">{banner.heading} · {banner.published ? "Publicado" : "Borrador"}</summary>

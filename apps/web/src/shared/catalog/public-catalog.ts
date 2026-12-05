@@ -15,13 +15,16 @@ export type PublicCatalogEntry = {
   image_alt: string | null;
 };
 
-export async function loadPublicCatalog(filters: ReturnType<typeof catalogFilters>) {
+function publicCatalogClient() {
   const config = supabaseConfig();
-  if (!config) return { entries: [], categories: [], unavailable: true };
-
-  const client = createClient(config.url, config.publishableKey, {
+  return config && createClient(config.url, config.publishableKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+}
+
+export async function loadPublicCatalog(filters: ReturnType<typeof catalogFilters>) {
+  const client = publicCatalogClient();
+  if (!client) return { entries: [], categories: [], unavailable: true };
   const [products, categories] = await Promise.all([
     client.rpc("catalog_page", {
       search_text: filters.query, category_slug: filters.category, only_available: filters.available,
@@ -33,5 +36,23 @@ export async function loadPublicCatalog(filters: ReturnType<typeof catalogFilter
     entries: (products.data ?? []) as PublicCatalogEntry[],
     categories: (categories.data ?? []) as { slug: string; name: string }[],
     unavailable: Boolean(products.error || categories.error),
+  };
+}
+
+type HomeCategory = { slug: string; name: string; image: { id: string; alt_text: string } };
+
+export async function loadHomepageSections() {
+  const client = publicCatalogClient();
+  if (!client) return { categories: [], products: [], unavailable: true };
+
+  const [categories, products] = await Promise.all([
+    client.from("categories").select("slug,name,image:media_assets!categories_home_media_id_fkey!inner(id,alt_text)")
+      .eq("published", true).not("home_position", "is", null).order("home_position").order("id"),
+    client.rpc("catalog_page", { sort_by: "featured" }),
+  ]);
+  return {
+    categories: (categories.data ?? []) as unknown as HomeCategory[],
+    products: (products.data ?? []) as PublicCatalogEntry[],
+    unavailable: Boolean(categories.error || products.error),
   };
 }

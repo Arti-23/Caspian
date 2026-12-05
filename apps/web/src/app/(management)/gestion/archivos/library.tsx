@@ -100,7 +100,7 @@ export function MediaLibrary({ assets, productMedia }: { assets: Asset[]; produc
                 {asset.deleting ? "Reintentar borrado" : "Eliminar archivo"}
               </DialogTrigger>
               <DialogContent title="Eliminar archivo"
-                description="Solo se puede borrar si ningún producto, banner o logo usa este archivo.">
+                description="Solo se puede borrar si ningún producto, categoría de portada, banner o logo usa este archivo.">
                 <div className="mt-4 flex flex-wrap gap-2">
                   <DialogClose variant="secondary">Cancelar</DialogClose>
                   <DialogClose variant="destructive" onClick={() => void remove(asset)}>Eliminar</DialogClose>

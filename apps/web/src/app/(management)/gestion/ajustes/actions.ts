@@ -45,10 +45,11 @@ export async function saveBanner(form: FormData) {
   const id = text(form, "id");
   const media = text(form, "media");
   const heading = text(form, "heading");
+  const description = text(form, "description");
   const position = text(form, "position");
-  if ((id && !uuidPattern.test(id)) || !heading || heading.length > 160 || !/^\d{1,6}$/u.test(position) ||
+  if ((id && !uuidPattern.test(id)) || !heading || heading.length > 160 || description.length > 500 || !/^\d{1,6}$/u.test(position) ||
     !await activeImage(client, media)) redirect(path + "?error=datos");
-  const values = { heading, media_id: media, position: Number(position), published: form.get("published") === "on" };
+  const values = { heading, description: description || null, media_id: media, position: Number(position), published: form.get("published") === "on" };
   const result = id ? await client.from("banners").update(values).eq("id", id).select("id").maybeSingle() :
     await client.from("banners").insert(values).select("id").single();
   redirect(path + (result.error || !result.data ? "?error=guardado" : "?ok=1"));

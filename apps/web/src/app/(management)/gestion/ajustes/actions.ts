@@ -2,7 +2,6 @@
 
 import { redirect } from "next/navigation";
 import { uuidPattern } from "../../../../shared/catalog/management-form";
-import { fonts } from "../../../../shared/theme/presets";
 import { requireManagementAccess } from "../access";
 
 const path = "/gestion/ajustes";
@@ -23,24 +22,22 @@ export async function publishSettings(form: FormData) {
   const client = await requireManagementAccess();
   const name = text(form, "name");
   const phone = text(form, "whatsapp");
-  const logo = text(form, "logo");
-  const displayFont = text(form, "displayFont");
-  const bodyFont = text(form, "bodyFont");
+  const logo = form.get("logo");
   if (!name || name.length > 80 || (phone && !/^[1-9][0-9]{7,14}$/u.test(phone)) ||
-    !Object.hasOwn(fonts, displayFont) || !Object.hasOwn(fonts, bodyFont) ||
-    (logo && !await activeImage(client, logo))) redirect(path + "?error=datos");
-
-  const current = await client.from("store_settings").select("branding").eq("id", true).maybeSingle();
-  if (current.error) redirect(path + "?error=guardado");
+    (logo !== null && (typeof logo !== "string" || (logo !== "" && !await activeImage(client, logo))))) {
+    redirect(path + "?error=datos");
+  }
   const values = {
-    display_name: name, whatsapp_number: phone || null, logo_media_id: logo || null,
-    branding: { ...current.data?.branding, version: 1, displayFont, bodyFont },
+    display_name: name, whatsapp_number: phone || null,
+    ...(logo === null ? {} : { logo_media_id: logo || null }),
   };
-  const result = current.data
-    ? await client.from("store_settings").update(values).eq("id", true)
-      .eq("branding", JSON.stringify(current.data.branding)).select("id").maybeSingle()
-    : await client.from("store_settings").insert({ id: true, ...values }).select("id").single();
-  redirect(path + (result.error || !result.data ? "?error=guardado" : "?ok=1"));
+  const saved = await client.from("store_settings").update(values).eq("id", true).select("id").maybeSingle();
+  if (saved.error) redirect(path + "?error=guardado");
+  if (!saved.data) {
+    const { error } = await client.from("store_settings").insert({ id: true, ...values });
+    if (error) redirect(path + "?error=guardado");
+  }
+  redirect(path + "?ok=1");
 }
 
 export async function saveBanner(form: FormData) {

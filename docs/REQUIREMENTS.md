@@ -26,7 +26,7 @@ Fuente de verdad: cuestionario original de 48 respuestas y confirmaciones poster
 | 21 | Tailwind CSS. |
 | 22 | shadcn/ui + componentes propios. |
 | 23 | Zustand. |
-| 24 | Logo y tipografía configurables en gestión. La persona titular ajusta los colores del tema en la configuración de la instalación. |
+| 24 | Logo con carga directa en gestión. La persona titular ajusta la tipografía y los colores en la configuración de la instalación. |
 | 25 | SEO completo: sitemap, metadata, datos estructurados. |
 | 26 | Sin PWA inicialmente. |
 | 27 | Monorepo/workspace: Next.js full stack + orquestador independiente. |
@@ -57,7 +57,7 @@ Confirmación adicional: ninguna IA integrada al producto. No Playwright, Sentry
 ## Criterios funcionales
 - Storefront responsive en español: home, catálogo, detalle, carrito. Navegación por teclado, estados vacíos/error/carga.
 - Precio y disponibilidad actuales se revalidan en servidor antes de generar wa.me; informar cambios y pedir confirmación. No afirmar que se envió o confirmó pedido; WhatsApp requiere acción del comprador. Total estimado sujeto a confirmación de vendedora.
-- Store Management responsive, orientado al celular: login, CRUD de productos/categorías, multimedia, promociones, banners, configuración. Carga desde selector/cámara cuando el dispositivo lo permita; previsualizar y ordenar media. Duplicar como borrador con identidad nueva, sin publicar accidentalmente.
+- Store Management responsive, orientado al celular: login, CRUD de productos/categorías, multimedia, promociones, banners, configuración. Los selectores de imágenes también permiten cargar una imagen desde el dispositivo o la cámara cuando esté disponible. Previsualizar y ordenar media. Duplicar como borrador con identidad nueva, sin publicar accidentalmente.
 - Productos sin variantes visibles y con variantes; permitir gestionar atributos configurables (tamaño, estampado, etc.). Publicar solo con campos requeridos válidos.
 - No exponer borradores ni datos privados por consultas públicas, SEO o URLs de media privadas.
 - La tienda no ejecuta llamadas a modelos de IA ni depende del orquestador.

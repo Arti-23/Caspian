@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { uploadManagementMedia } from "../../../../shared/media/upload";
 import { Button } from "../../../../shared/ui/button";
 import { DialogClose, DialogContent, DialogRoot, DialogTrigger } from "../../../../shared/ui/dialog";
 import { Input } from "../../../../shared/ui/input";
@@ -23,20 +24,12 @@ export function MediaLibrary({ assets, productMedia }: { assets: Asset[]; produc
     setPending(true);
     setMessage("");
     try {
-      const result = await fetch("/gestion/media", { method: "POST", body: file, headers: { "Content-Type": file.type } });
-      if (result.ok) {
-        form.reset();
-        setMessage("Archivo cargado.");
-        router.refresh();
-      } else if (result.status === 413) {
-        setMessage("El archivo supera los 4 MB.");
-      } else if (result.status === 415) {
-        setMessage("Revisá el formato o la duración del video.");
-      } else {
-        setMessage("No pudimos cargar el archivo.");
-      }
-    } catch {
-      setMessage("No pudimos cargar el archivo.");
+      await uploadManagementMedia(file);
+      form.reset();
+      setMessage("Archivo cargado.");
+      router.refresh();
+    } catch (error) {
+      setMessage(error instanceof Error && !(error instanceof TypeError) ? error.message : "No pudimos cargar el archivo.");
     } finally {
       setPending(false);
     }

@@ -6,6 +6,7 @@ import { formatCatalogPrice } from "../../../shared/catalog/product-selection";
 import { Button } from "../../../shared/ui/button";
 import { Card } from "../../../shared/ui/card";
 import { TextLink } from "../../../shared/ui/text-link";
+import { CheckoutControls } from "./checkout-controls";
 
 export function CartContents() {
   const lines = useCart((cart) => cart.lines);
@@ -40,6 +41,7 @@ export function CartContents() {
         })}
       </ul>
       <p aria-live="polite" className="text-xl font-semibold">Total estimado {formatCatalogPrice(estimatedTotal(lines))}</p>
+      <CheckoutControls lines={lines} />
     </>
   );
 }

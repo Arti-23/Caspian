@@ -16,6 +16,7 @@ type Cart = {
   add: (product: CartProduct) => boolean;
   setQuantity: (variantId: string, quantity: number) => void;
   remove: (variantId: string) => void;
+  acceptQuote: (lines: CartLine[]) => void;
 };
 
 export const estimatedTotal = (lines: readonly CartLine[]) =>
@@ -41,6 +42,7 @@ export function createCart(storage?: StateStorage) {
       if (Number.isSafeInteger(estimatedTotal(lines))) set({ lines });
     },
     remove: (variantId) => set({ lines: get().lines.filter((line) => line.variantId !== variantId) }),
+    acceptQuote: (lines) => set({ lines }),
   }), {
     name: "caspian-cart",
     storage: createJSONStorage(() => storage ?? localStorage),

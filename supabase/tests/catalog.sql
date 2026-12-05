@@ -278,6 +278,7 @@ do $$
 declare
   first_slug text;
   detail jsonb;
+  cart_variant_ids uuid[];
 begin
   if not exists (select 1 from public.catalog_page('LIENZO', 'cartucheras', true)
       where slug = 'cartuchera-lienzo' and price_cents = 1100000 and available)
@@ -307,6 +308,26 @@ begin
     or detail->'media'->1->>'id' is distinct from '30000000-0000-4000-8000-000000000001'
     or public.catalog_product('neceser-de-muestra') is not null then
     raise exception 'Incorrect detail variants, gallery order, price or draft visibility';
+  end if;
+  select array_agg((variant->>'id')::uuid) into cart_variant_ids from jsonb_array_elements(detail->'variants') as variant;
+  if (select count(*) from public.catalog_checkout_quotes(cart_variant_ids)) <> 2
+    or not exists (select 1 from public.catalog_checkout_quotes(cart_variant_ids)
+      where variant_name = 'Natural' and price_cents = 1100000 and available)
+    or not exists (select 1 from public.catalog_checkout_quotes(cart_variant_ids)
+      where variant_name = 'Azul' and not available) then
+    raise exception 'Checkout did not quote the current price and availability';
+  end if;
+end;
+$$;
+
+reset role;
+select set_config('caspian.test_draft_variant', id::text, true)
+from public.variants where product_id = '20000000-0000-4000-8000-000000000002';
+set local role anon;
+do $$
+begin
+  if exists (select 1 from public.catalog_checkout_quotes(array[current_setting('caspian.test_draft_variant')::uuid])) then
+    raise exception 'Checkout exposed an unpublished variant';
   end if;
 end;
 $$;

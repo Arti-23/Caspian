@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import Image from "next/image";
 import { catalogFilters, catalogPageLink } from "../../../shared/catalog/public-filters";
+import { formatCatalogPrice } from "../../../shared/catalog/product-selection";
 import { supabaseConfig } from "../../../shared/supabase/config";
 import { Button } from "../../../shared/ui/button";
 import { Card } from "../../../shared/ui/card";
@@ -11,11 +12,9 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Catálogo" };
 
 type Entry = {
-  id: string; name: string; description: string; price_cents: number;
+  id: string; slug: string; name: string; description: string; price_cents: number;
   available: boolean; image_id: string | null; image_alt: string | null;
 };
-
-const pesos = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" });
 
 export default async function CatalogPage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -79,9 +78,9 @@ export default async function CatalogPage({ searchParams }: {
                           sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" className="rounded object-cover" />
                       </div>
                     )}
-                    <h2 className="text-xl font-semibold">{entry.name}</h2>
+                    <h2 className="text-xl font-semibold"><TextLink href={"/catalogo/" + entry.slug}>{entry.name}</TextLink></h2>
                     {entry.description && <p className="line-clamp-3">{entry.description}</p>}
-                    <p>{pesos.format(entry.price_cents / 100)}</p>
+                    <p>{formatCatalogPrice(entry.price_cents)}</p>
                     {!entry.available && <p>Sin disponibilidad</p>}
                   </Card>
                 </li>

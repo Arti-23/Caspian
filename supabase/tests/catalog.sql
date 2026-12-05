@@ -270,11 +270,14 @@ select public.save_catalog_product(null, null, 'bolsa-prueba', 'Bolsa de prueba'
   array['10000000-0000-4000-8000-000000000001'::uuid],
   '[{"name":"Estándar","attributes":{},"price_cents":500000,"available":false}]');
 set constraints all immediate;
+insert into public.product_media (product_id, media_id, position)
+values ('20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', 2);
 
 set local role anon;
 do $$
 declare
   first_slug text;
+  detail jsonb;
 begin
   if not exists (select 1 from public.catalog_page('LIENZO', 'cartucheras', true)
       where slug = 'cartuchera-lienzo' and price_cents = 1100000 and available)
@@ -294,6 +297,16 @@ begin
   end if;
   if exists (select 1 from public.catalog_page('', '', false, 'name', 2)) then
     raise exception 'Unexpected second page of the synthetic catalog';
+  end if;
+  detail := public.catalog_product('cartuchera-lienzo');
+  if detail is null or jsonb_array_length(detail->'variants') <> 2
+    or not exists (select 1 from jsonb_array_elements(detail->'variants') v
+      where v->>'name' = 'Natural' and (v->>'available')::boolean
+        and (v->>'original_price_cents')::integer = 1250000 and (v->>'price_cents')::integer = 1100000)
+    or detail->'media'->0->>'id' is distinct from '30000000-0000-4000-8000-000000000002'
+    or detail->'media'->1->>'id' is distinct from '30000000-0000-4000-8000-000000000001'
+    or public.catalog_product('neceser-de-muestra') is not null then
+    raise exception 'Incorrect detail variants, gallery order, price or draft visibility';
   end if;
 end;
 $$;

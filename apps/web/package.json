@@ -20,7 +20,8 @@
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "server-only": "0.0.1",
-    "sharp": "0.35.6"
+    "sharp": "0.35.6",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@storybook/addon-a11y": "11.0.1",

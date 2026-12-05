@@ -2,17 +2,22 @@
 
 import Image from "next/image";
 import { useState } from "react";
+import { useCart } from "../../../../shared/cart/use-cart";
 import { formatCatalogPrice, selectedProductVariant, type PublicVariant } from "../../../../shared/catalog/product-selection";
 import { Button } from "../../../../shared/ui/button";
+import { TextLink } from "../../../../shared/ui/text-link";
 
 type Media = { id: string; kind: "image" | "video"; alt_text: string };
 
-export function ProductDetails({ media, productName, variants }: {
-  media: Media[]; productName: string; variants: PublicVariant[];
+export function ProductDetails({ media, productName, slug, variants }: {
+  media: Media[]; productName: string; slug: string; variants: PublicVariant[];
 }) {
   const [selectedId, setSelectedId] = useState<string>();
   const [mediaId, setMediaId] = useState<string>();
+  const [feedback, setFeedback] = useState("");
+  const add = useCart((cart) => cart.add);
   const selected = selectedProductVariant(variants, selectedId);
+  const cartQuantity = useCart((cart) => cart.lines.find((line) => line.variantId === selected?.id)?.quantity ?? 0);
   const active = media.find((item) => item.id === mediaId) ?? media[0];
   const isSimple = variants.length === 1 && selected?.is_default;
   const selectedAttributes = Object.entries(selected?.attributes ?? {})
@@ -40,7 +45,7 @@ export function ProductDetails({ media, productName, variants }: {
         {selected && !isSimple && (
           <label className="grid max-w-sm gap-1">Variante
             <select className="ui-field min-h-11 px-3 py-2" value={selected.id}
-              onChange={(event) => setSelectedId(event.target.value)}>
+              onChange={(event) => { setSelectedId(event.target.value); setFeedback(""); }}>
               {variants.map((variant) => <option key={variant.id} value={variant.id}>
                 {variant.name}{variant.available ? "" : " · Sin disponibilidad"}
               </option>)}
@@ -60,6 +65,15 @@ export function ProductDetails({ media, productName, variants }: {
           </>}
           <p>{selected?.available ? "Disponible" : "Sin disponibilidad"}</p>
         </div>
+        <div className="flex flex-wrap items-center gap-4">
+          {selected?.available && <Button onClick={() => {
+            const added = add({ variantId: selected.id, slug, productName,
+              variantName: isSimple ? null : selected.name, unitPriceCents: selected.price_cents });
+            setFeedback(added ? "Agregado al carrito" : "No se pudo agregar al carrito");
+          }}>Agregar al carrito</Button>}
+          <TextLink href="/carrito">Ver carrito</TextLink>
+        </div>
+        <p role="status">{feedback}{feedback && cartQuantity > 0 ? ` · ${cartQuantity} en el carrito` : ""}</p>
       </section>
     </div>
   );

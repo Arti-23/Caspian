@@ -31,7 +31,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             <h1 className="theme-heading text-4xl">{product.name}</h1>
             {product.description && <p className="max-w-prose whitespace-pre-line">{product.description}</p>}
           </header>
-          <ProductDetails key={product.id} media={product.media} variants={product.variants} productName={product.name} />
+          <ProductDetails key={product.id} media={product.media} variants={product.variants}
+            productName={product.name} slug={product.slug} />
         </>
       )}
     </main>

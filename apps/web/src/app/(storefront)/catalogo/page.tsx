@@ -36,7 +36,10 @@ export default async function CatalogPage({ searchParams }: {
 
   return (
     <main className="mx-auto grid max-w-6xl gap-7 px-6 py-10">
-      <header className="grid gap-3"><TextLink href="/">Inicio</TextLink><h1 className="theme-heading text-4xl">Catálogo</h1></header>
+      <header className="grid gap-3">
+        <nav aria-label="Tienda" className="flex flex-wrap gap-4"><TextLink href="/">Inicio</TextLink><TextLink href="/carrito">Carrito</TextLink></nav>
+        <h1 className="theme-heading text-4xl">Catálogo</h1>
+      </header>
       {unavailable ? <p role="status">El catálogo no está disponible en este momento.</p> : (
         <>
           <form action="/catalogo" className="grid items-end gap-3 md:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_auto]">

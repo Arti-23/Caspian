@@ -12,7 +12,10 @@ export default async function HomePage() {
           <BrandLogo logo={theme.logo} alt="" />}
         <div className="grid min-w-0 flex-1 gap-2">
           <h1 className="theme-heading [overflow-wrap:anywhere] text-3xl sm:text-4xl">{theme.name}</h1>
-          <TextLink href="/catalogo" className="inline-flex min-h-11 w-fit items-center">Ver catálogo</TextLink>
+          <nav aria-label="Tienda" className="flex flex-wrap gap-x-4">
+            <TextLink href="/catalogo" className="inline-flex min-h-11 items-center">Ver catálogo</TextLink>
+            <TextLink href="/carrito" className="inline-flex min-h-11 items-center">Carrito</TextLink>
+          </nav>
         </div>
       </header>
       {banners.length > 0 && (

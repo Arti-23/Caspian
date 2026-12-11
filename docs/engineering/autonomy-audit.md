@@ -35,7 +35,7 @@ codex.cmd -a never exec --skip-git-repo-check --sandbox read-only --ephemeral --
 
 El primer intento terminó con código 1 antes de emitir eventos. La CLI informó que no podía crear alias temporales bajo el perfil local y falló al inicializar el cliente del app-server con `Acceso denegado (os error 5)`. El reintento, autorizado para que la CLI accediera a sus archivos de sesión, conservó el sandbox interno de solo lectura y terminó con código 0. Emitió `thread.started`, `turn.started`, `item.completed` y `turn.completed`. Se observaron 18.077 tokens de entrada, de los cuales 13.952 estaban en caché, y 12 de salida. La CLI también emitió cero tokens de escritura de caché y de razonamiento en ese turno.
 
-El resultado prueba que una ejecución efímera puede devolver uso por turno con la sesión de ChatGPT. Quedan pendientes la verificación del lanzamiento por el orquestador bajo permisos aprobados, la observabilidad de turnos fallidos, la clasificación de límites reales del proveedor y la definición del presupuesto diario. El consumo observado de este turno no fija una cuota ni una reserva.
+El resultado prueba que una ejecución efímera puede devolver uso por turno con la sesión de ChatGPT. Quedan pendientes la verificación del lanzamiento por el orquestador bajo permisos aprobados, la observabilidad de turnos fallidos, la clasificación de límites reales del proveedor y el reporte de uso del orquestador. El consumo observado en ese turno no determina el límite de Codex.
 
 ## Verificación de seguimiento
 

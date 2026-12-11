@@ -9,10 +9,10 @@ export type ScheduledIssue = {
 };
 
 const activeStates = new Set<ScheduledIssue["state"]>(["running", "reviewing", "checks"]);
-const maxConcurrent = 2;
-const maxAttempts = 4;
+export const maxConcurrent = 2;
+export const maxAttempts = 4;
 
-function normalizeScope(paths: readonly string[]): string[] {
+export function normalizeScope(paths: readonly string[]): string[] {
   return paths.map((path) => path.toLowerCase()).filter((path) =>
     path.split("/").every((segment) =>
       /^[a-z0-9_.@()-]+$/u.test(segment) &&
@@ -23,7 +23,7 @@ function normalizeScope(paths: readonly string[]): string[] {
   );
 }
 
-function overlaps(path: string, other: string): boolean {
+export function overlaps(path: string, other: string): boolean {
   return path === other || path.startsWith(other + "/") || other.startsWith(path + "/");
 }
 

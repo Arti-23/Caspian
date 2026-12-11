@@ -1,0 +1,163 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, sep } from "node:path";
+import { test } from "node:test";
+import { openExecutionStore } from "../tools/orchestrator/src/state/executions.ts";
+
+function lease(overrides = {}) {
+  return {
+    id: "attempt-1", issueId: "AUTO-02", owner: "coordinator-1",
+    worktree: process.cwd(), baseSha: "base", now: 100, expires: 200, paths: ["apps/web"],
+    ...overrides,
+  };
+}
+
+test("diferir antes del lanzamiento conserva evidencia sin consumir intentos", () => {
+  const store = openExecutionStore(":memory:");
+  try {
+    for (let ordinal = 0; ordinal < 5; ordinal++) {
+      const id = "deferred-" + ordinal;
+      const reserved = store.acquire(lease({ id }));
+      assert.equal(reserved.kind, "acquired");
+      assert.equal(reserved.attempt.number, 1);
+      assert.equal(store.deferUnlaunched(id, "another-owner", 110), false);
+      assert.equal(store.deferUnlaunched(id, reserved.attempt.owner, 110), true);
+      assert.throws(() => store.acquire(lease({ id })), /cannot be reused/u);
+    }
+    assert.equal(store.report(100, 120).deferred.length, 5);
+    const acquired = store.acquire(lease());
+    assert.equal(acquired.kind, "acquired");
+    assert.equal(acquired.attempt.number, 1);
+    assert.equal(store.claimLaunch(acquired.attempt.id, acquired.attempt.owner, 111, 150), true);
+    assert.equal(store.deferUnlaunched(acquired.attempt.id, acquired.attempt.owner, 112), false);
+    assert.equal(store.getAttempt(acquired.attempt.id).status, "running");
+  } finally {
+    store.close();
+  }
+});
+
+test("una lease persiste tras reiniciar y no se reasigna hasta confirmar la parada", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "caspian-state-"));
+  const path = join(directory, "state.sqlite");
+  try {
+    const storeUrl = new URL("../tools/orchestrator/src/state/executions.ts", import.meta.url).href;
+    const child = [
+      "const { openExecutionStore } = await import(process.argv[1])",
+      "const db = openExecutionStore(process.argv[2])",
+      "process.exit(db.acquire(JSON.parse(process.argv[3])).kind === 'acquired' ? 0 : 1)",
+    ].join("; ");
+    execFileSync(process.execPath, ["--input-type=module", "-e", child, storeUrl, path, JSON.stringify(lease())]);
+    const store = openExecutionStore(path);
+    const another = openExecutionStore(path);
+    try {
+      assert.equal(store.acquire(lease()).kind, "existing");
+      assert.throws(() => store.acquire(lease({ owner: "coordinator-2" })), /different lease/u);
+      assert.equal(another.renew("attempt-1", "coordinator-2", 150, 250), false);
+      assert.equal(store.renew("attempt-1", "coordinator-1", 150, 250), true);
+      const retry = lease({ id: "attempt-2", owner: "coordinator-2", now: 250, expires: 350 });
+      assert.equal(another.acquire(retry).kind, "busy");
+      assert.equal(another.acquire({ ...retry, issueId: "OTHER", worktree: retry.worktree + sep + "." }).kind, "busy");
+      assert.deepEqual(store.expired(249), []);
+      assert.equal(store.expired(250)[0].id, "attempt-1");
+      assert.equal(store.finish("attempt-1", "coordinator-1", 250, "failed"), false);
+      assert.equal(store.reconcileStopped("attempt-1", 250, "Proceso sintético terminado"), false);
+      assert.equal(another.acquire(retry).kind, "busy");
+      assert.equal(store.reconcileStopped("attempt-1", 250, "Proceso sintético terminado", null), true);
+      assert.equal(another.reconcileStopped("attempt-1", 250, "Proceso sintético terminado", null), false);
+      assert.equal(another.acquire(retry).attempt.number, 2);
+      assert.equal(store.acquire(retry).kind, "existing");
+    } finally {
+      another.close();
+      store.close();
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("recupera una integración comprobada y registra cada evento de uso una sola vez", () => {
+  const store = openExecutionStore(":memory:");
+  try {
+    assert.equal(store.acquire(lease()).kind, "acquired");
+    assert.equal(store.finish("attempt-1", "coordinator-1", 120, "merged"), false);
+    assert.equal(store.advance("attempt-1", "coordinator-1", 120, "reviewing", { review: "pass" }), false);
+    assert.equal(store.finish("attempt-1", "coordinator-1", 120, "failed", { review: "pass" }), false);
+    assert.equal(store.advance("attempt-1", "coordinator-1", 120, "reviewing", { headSha: "synthetic-head", review: "pass" }), true);
+    assert.equal(store.advance("attempt-1", "coordinator-1", 130, "checks", {
+      headSha: "synthetic-head", checks: { outcome: "passed", detail: "lint: exit 0" },
+    }), true);
+    assert.equal(store.advance("attempt-1", "coordinator-1", 131, "checks", { headSha: "wrong-head" }), false);
+    assert.equal(store.finish("attempt-1", "coordinator-1", 132, "merged", { headSha: "wrong-head" }), false);
+    const observed = { inputTokens: 13, cachedInputTokens: 10, outputTokens: 4 };
+    assert.equal(store.recordUsage("attempt-1", "turn-1", "implementer", 140, observed), true);
+    assert.equal(store.recordUsage("attempt-1", "turn-1", "implementer", 140, observed), false);
+    assert.equal(store.recordUsage("attempt-1", "turn-2", "reviewer", 150, null), true);
+    assert.equal(store.reconcileStopped("attempt-1", 200, "Proceso sintético terminado"), false);
+    assert.equal(store.reconcileStopped("attempt-1", 200, "Proceso sintético terminado", "wrong-head"), false);
+    assert.equal(store.reconcileStopped("attempt-1", 200, "Proceso sintético terminado", "synthetic-head"), true);
+    assert.equal(store.getAttempt("attempt-1").status, "merged");
+    assert.equal(store.acquire(lease({ id: "attempt-2", now: 200, expires: 300 })).kind, "settled");
+    const report = store.report(100, 201);
+    assert.equal(report.attempts.length, 1);
+    assert.deepEqual(report.usage.map(row => ({ ...row })), [
+      { role: "implementer", unmeasured: 0, inputTokens: 13, cachedInputTokens: 10, outputTokens: 4 },
+      { role: "reviewer", unmeasured: 1, inputTokens: null, cachedInputTokens: null, outputTokens: null },
+    ]);
+    assert.deepEqual(store.report(0, 100), { attempts: [], usage: [], deferred: [] });
+  } finally { store.close(); }
+});
+
+test("aplica la capacidad y el límite de intentos al confirmar leases", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "caspian-worktrees-"));
+  const first = join(directory, "first");
+  const second = join(directory, "second");
+  const store = openExecutionStore(":memory:");
+  try {
+    const git = (args, cwd = directory) => execFileSync("git", args, { cwd, stdio: "pipe" });
+    git(["init", "--quiet"]);
+    git(["-c", "user.name=Caspian", "-c", "user.email=test@example.invalid", "commit", "--allow-empty", "--quiet", "-m", "Synthetic"]);
+    git(["worktree", "add", "--quiet", "--detach", first]);
+    git(["worktree", "add", "--quiet", "--detach", second]);
+    assert.equal(store.acquire(lease()).kind, "acquired");
+    const other = lease({ id: "other-1", issueId: "OTHER", worktree: first, paths: ["docs"] });
+    assert.equal(store.acquire({ ...other, worktree: join(process.cwd(), "tests") }).kind, "busy");
+    assert.equal(store.acquire(other).kind, "acquired");
+    const third = lease({ id: "third-1", issueId: "THIRD", worktree: second, paths: ["tests"] });
+    assert.equal(store.acquire(third).kind, "busy");
+    assert.equal(store.finish("other-1", "coordinator-1", 130, "paused"), true);
+    assert.equal(store.acquire(third).kind, "acquired");
+    assert.equal(store.finish("attempt-1", "coordinator-1", 150, "failed"), true);
+    for (let n = 2; n <= 4; n += 1) {
+      const id = "attempt-" + n;
+      assert.equal(store.acquire(lease({ id, now: 150 + n })).attempt.number, n);
+      assert.equal(store.finish(id, "coordinator-1", 151 + n, "failed"), true);
+    }
+    assert.equal(store.acquire(lease({ id: "attempt-5", now: 160 })).kind, "exhausted");
+    assert.deepEqual(store.latestAttempts().map(row => [row.issueId, row.number, row.status]), [
+      ["AUTO-02", 4, "failed"], ["OTHER", 1, "paused"], ["THIRD", 1, "running"],
+    ]);
+  } finally {
+    store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("una integración comprobada sin evidencia local queda bloqueada y no se repite", () => {
+  const store = openExecutionStore(":memory:");
+  try {
+    assert.equal(store.acquire(lease()).kind, "acquired");
+    assert.equal(store.advance("attempt-1", "coordinator-1", 119, "reviewing", {
+      checks: { outcome: "passed", detail: "other SHA" },
+    }), false);
+    assert.equal(store.advance("attempt-1", "coordinator-1", 120, "reviewing", { headSha: "synthetic-head" }), true);
+    assert.equal(store.advance("attempt-1", "coordinator-1", 121, "checks"), true);
+    assert.equal(store.reconcileStopped("attempt-1", 200, "Proceso sintético terminado"), false);
+    const retry = lease({ id: "attempt-2", now: 200, expires: 300 });
+    assert.equal(store.acquire(retry).kind, "busy");
+    assert.equal(store.reconcileStopped("attempt-1", 200, "Proceso sintético terminado", "synthetic-head"), true);
+    assert.equal(store.getAttempt("attempt-1").status, "blocked");
+    assert.equal(store.acquire(retry).kind, "settled");
+  } finally { store.close(); }
+});

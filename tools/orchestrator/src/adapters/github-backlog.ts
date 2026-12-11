@@ -1,0 +1,84 @@
+export type BacklogIssue = {
+  number: number;
+  state: "open" | "closed";
+  stateReason: string | null;
+  body: string;
+};
+
+type BacklogOptions = {
+  repository: string;
+  installationToken: () => Promise<string>;
+  request?: typeof fetch;
+};
+
+export function createGithubBacklog(options: BacklogOptions) {
+  if (!/^[a-z0-9][a-z0-9-]*\/[a-z0-9_.-]+$/iu.test(options.repository) ||
+    /\/(?:\.|\.\.)$/u.test(options.repository)) {
+    throw new TypeError("Expected a GitHub owner/repository");
+  }
+  const endpoint = "https://api.github.com/repos/" + options.repository + "/issues";
+  const request = options.request ?? fetch;
+
+  async function list(): Promise<BacklogIssue[]> {
+    const token = await options.installationToken();
+    if (!token) throw new Error("GitHub Backlog installation token is unavailable");
+    const issues: BacklogIssue[] = [];
+    for (let page = 1; page <= 100; page += 1) {
+      const response = await request(endpoint + "?state=all&per_page=100&page=" + page, {
+        headers: {
+          authorization: "Bearer " + token,
+          accept: "application/vnd.github+json",
+        },
+        redirect: "error",
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!response.ok) throw new Error("GitHub Backlog request failed (HTTP " + response.status + ")");
+      const payload: unknown = await response.json();
+      if (!Array.isArray(payload)) throw new TypeError("Unexpected GitHub backlog response");
+      for (const row of payload) {
+        if (!row || typeof row !== "object") throw new TypeError("Unexpected GitHub issue");
+        if ("pull_request" in row) continue;
+        if (!Number.isSafeInteger(row.number) || row.number < 1 ||
+          (row.state !== "open" && row.state !== "closed") ||
+          (row.state_reason !== null && typeof row.state_reason !== "string") ||
+          (row.body !== null && typeof row.body !== "string")) {
+          throw new TypeError("Invalid GitHub issue data");
+        }
+        issues.push({ number: row.number, state: row.state, stateReason: row.state_reason, body: row.body ?? "" });
+      }
+      if (payload.length < 100) return issues;
+    }
+    throw new Error("GitHub Backlog pagination limit reached without a complete snapshot");
+  }
+
+  async function closeCompleted(repository: string, issue: string, sha: string, allowed = () => true): Promise<void> {
+    if (repository.toLowerCase() !== options.repository.toLowerCase() || !/^[1-9][0-9]*$/u.test(issue) ||
+      !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(sha)) {
+      throw new TypeError("Backlog closure requires its authorized repository, issue and integrated SHA");
+    }
+    if (!allowed()) throw new Error("Backlog closure is paused");
+    const token = await options.installationToken();
+    if (!token) throw new Error("GitHub Backlog installation token is unavailable");
+    const url = endpoint + "/" + issue;
+    const headers = { authorization: "Bearer " + token, accept: "application/vnd.github+json" };
+    const current = await request(url, { headers, redirect: "error", signal: AbortSignal.timeout(15_000) });
+    if (!current.ok) throw new Error("GitHub Backlog lookup failed (HTTP " + current.status + ")");
+    const record = await current.json();
+    if (record.number !== Number(issue) || "pull_request" in record) throw new Error("Unexpected GitHub issue");
+    if (record.state === "closed" && record.state_reason === "completed") return;
+    if (record.state !== "open") throw new Error("Only open issues can be closed as completed");
+    if (!allowed()) throw new Error("Backlog closure is paused");
+    const closed = await request(url, {
+      method: "PATCH", headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ state: "closed", state_reason: "completed" }),
+      redirect: "error", signal: AbortSignal.timeout(15_000),
+    });
+    if (!closed.ok) throw new Error("GitHub Backlog closure failed (HTTP " + closed.status + ")");
+    const updated = await closed.json();
+    if (updated.number !== Number(issue) || updated.state !== "closed" || updated.state_reason !== "completed") {
+      throw new Error("GitHub did not confirm issue closure");
+    }
+  }
+
+  return { repository: options.repository.toLowerCase(), list, closeCompleted };
+}

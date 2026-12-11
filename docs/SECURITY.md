@@ -40,12 +40,12 @@ La aprobación corresponde a un mantenedor humano autorizado. El autor y el agen
 | Rol | Permiso previsto |
 |---|---|
 | Planificación | Lectura de código e issues. Edición de issues al habilitar la gestión de backlog. |
-| Implementación | Escritura en su área de trabajo y, cuando se autorice el remoto, en su rama y PR. |
-| Revisión independiente | Lectura de diff y evidencia de CI. Permiso para dejar la revisión en el PR cuando exista el repositorio. |
+| Implementación | Escritura en su área de trabajo. Entrega el SHA y la evidencia al responsable de publicación. |
+| Revisión independiente | Lectura del diff y de la evidencia de checks. Registra el veredicto para el SHA y deja la revisión en el PR de promoción cuando corresponda. |
 | CI | `contents: read` para lint, typecheck, unit y build. Permisos adicionales por job sólo para una operación aprobada que los requiera. |
-| Responsable de merge | Identidad separada. Verifica criterios, revisión independiente sin bloqueos y estado de CI para el SHA vigente antes de fusionar por PR. |
+| Responsable de publicación | Identidad separada. Verifica criterios y checks del SHA antes de publicarlo en `develop`. Para cambios protegidos comprueba la revisión independiente y la aprobación humana. Para fusionar el PR a `prod` verifica la revisión independiente, la aprobación de lanzamiento y el CI vigente. |
 
-Propuesta para la rama principal: exigir PR, descartar aprobaciones obsoletas ante cambios relevantes, requerir los checks de CI y restringir cambios directos. Verificar estas opciones en el plan y visibilidad del repositorio autorizado. Mantener el merge manual si faltan protecciones verificables. CI-01 deberá registrar evidencia del bloqueo con un check fallido en una rama de trabajo. [Rulesets de GitHub](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) · [Permisos de GITHUB_TOKEN](https://docs.github.com/en/actions/tutorials/authenticate-with-github_token)
+Protección propuesta para `prod`: exigir PR desde `develop`, descartar aprobaciones obsoletas ante cambios relevantes, requerir los checks de CI y restringir cambios directos. Verificar estas opciones en el plan y visibilidad del repositorio autorizado. Mantener el merge manual si faltan protecciones verificables. CI-01 deberá registrar evidencia del bloqueo con un check fallido en un repositorio de prueba. [Rulesets de GitHub](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) · [Permisos de GITHUB_TOKEN](https://docs.github.com/en/actions/tutorials/authenticate-with-github_token)
 
 ## Secretos y verificación local
 
@@ -53,4 +53,29 @@ Propuesta para la rama principal: exigir PR, descartar aprobaciones obsoletas an
 - Reservar el prefijo `NEXT_PUBLIC_` para valores destinados al navegador, como la URL y la clave publicable del proyecto Supabase. Las claves secretas de Supabase, que eluden RLS, quedan fuera del navegador y de los flujos ordinarios de gestión.
 - Si se expone una credencial, revocarla y rotarla en el proveedor. Registrar alcance y medidas sin reproducir el valor. Cualquier limpieza del historial requiere intervención humana.
 
-La validación local de esta entrega consiste en revisar la correspondencia con [requisitos](REQUIREMENTS.md), [arquitectura](ARCHITECTURE.md) y [autonomía](AUTONOMY.md) y conservar los resultados de lint, typecheck, unit y build. La carpeta carece de repositorio Git y remoto autorizado. La aprobación humana, la revisión independiente y la verificación de permisos efectivos siguen pendientes.
+## Alta y verificación de las identidades de GitHub
+
+El titular aprobó el diseño de identidades para `Arti-23/Caspian`. El titular registra dos GitHub Apps privadas, sin webhooks, y limita cada instalación a los repositorios autorizados. Para las pruebas de escritura se usa una instalación separada en un repositorio de prueba con datos sintéticos.
+
+| App | Permisos del repositorio |
+|---|---|
+| Caspian Backlog | `Actions: Read and write`, `Issues: Read and write`, `Packages: Read and write`, `Pull requests: Read and write` y `Metadata: Read`. |
+| Caspian Publisher | `Contents: Read and write` y `Metadata: Read`. |
+
+El titular autorizó conservar los permisos adicionales de Backlog sobre Actions, Packages y Pull requests. La instalación en `Arti-23/Caspian` ya devuelve esos permisos en la API de GitHub. El flujo habitual de Backlog usa esa identidad para gestionar issues. Las operaciones sobre Actions, Packages y pull requests siguen sujetas al alcance de la tarea y a las reglas de cambios protegidos y lanzamientos.
+
+La configuración se realiza en [GitHub Apps](https://github.com/settings/apps). Las claves privadas se guardan en el entorno local del coordinador fuera del checkout. El coordinador obtiene tokens de instalación temporales, limitados al repositorio previsto, y arranca los workers con un entorno que excluye las credenciales de ambas Apps.
+
+### Comprobaciones pendientes
+
+| Identidad | Debe funcionar | GitHub debe rechazar |
+|---|---|---|
+| Backlog | Crear, actualizar y cerrar un issue sintético. | Intentar actualizar un archivo o un ref del repositorio de prueba. |
+| Publisher | Actualizar `develop` con un avance fast-forward validado. | Crear, editar o cerrar issues. Actualizar `main`, crear una rama distinta de `develop`, reescribir o borrar `develop` y publicar un avance fast-forward a `develop` cuyo único cambio sea un workflow. |
+| Worker y revisor | Leer el checkout y producir sus resultados en los ámbitos asignados. | Leer los archivos de claves del coordinador, acceder a credenciales a través de Git, `gh` o SSH, o ejecutar operaciones de escritura autenticada en GitHub. Comprobarlo desde el sandbox de cada rol sin imprimir los valores. |
+
+Antes de probar un rechazo, comprobar una operación permitida con el mismo token. Usar solicitudes válidas sobre refs, archivos e issues existentes cuando corresponda. Registrar la identidad, el repositorio, la operación, el código de salida o HTTP, el motivo y el estado antes y después. Si la causa es ambigua, ejecutar un caso sintético equivalente con una identidad de control autorizada. El rechazo cuenta cuando el servidor lo atribuye al control previsto y el estado remoto queda intacto.
+
+GitHub tiene tres reglas activas en Caspian. [Conservación de develop](https://github.com/Arti-23/Caspian/rules/28631307) impide el borrado y la reescritura sin excepciones. [Restricción de publicación](https://github.com/Arti-23/Caspian/rules/28631318) reserva al titular la creación, actualización, reescritura y eliminación de ramas distintas de `develop`. [Revisión para prod](https://github.com/Arti-23/Caspian/rules/28631324) exige un PR aprobado sin excepciones para esa rama, que todavía no existe.
+
+Registrar por separado los permisos, repositorios, reglas y excepciones inspeccionados en Caspian y las operaciones observadas en el repositorio sintético. Verificar que las configuraciones relevantes de ambos coincidan. CI-01 debe comprobar en el repositorio de prueba el origen `develop`, el rechazo de un push directo a `prod`, la invalidación de revisiones obsoletas y el bloqueo por checks fallidos. El coordinador verificó ambas instalaciones en `Arti-23/Caspian` y obtuvo tokens limitados a ese repositorio, con escritura en Issues para Backlog y en Contents para Publisher. GitHub registra SEC-01 como cerrado. Siguen pendientes las pruebas de operaciones permitidas y denegadas en el repositorio sintético, el aislamiento de credenciales de workers y revisores y la revisión independiente de esa evidencia. [Registro de SEC-01](https://github.com/Arti-23/Caspian/issues/3)

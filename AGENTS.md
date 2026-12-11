@@ -58,11 +58,11 @@ For every actionable issue:
 2. Identify applicable Skills.
 3. Implement the smallest complete solution.
 4. Run applicable quality gates.
-5. Obtain independent review.
+5. Obtain independent review for protected changes and releases. For routine changes, verify and record the acceptance criteria and checks directly.
 6. Resolve review findings.
-7. Create or update the pull request.
-8. Merge only when authorized and all required gates pass.
-9. Update the issue and persist execution state.
+7. Use `publish-develop` to push the validated commit to `develop` once the applicable gates and approvals pass.
+8. Create a PR from `develop` to `prod` only for an authorized release. Merge it once all required gates pass.
+9. Close the issue automatically after verifying integration and required checks. Record evidence and persist execution state.
 10. Automatically select the next actionable issue.
 
 Completing a single issue is not a reason to terminate an autonomous execution session.
@@ -89,7 +89,6 @@ Request human intervention only when necessary.
 Stop autonomous execution only when:
 
 - The provider usage limit is reached.
-- The configured execution budget is exhausted.
 - No actionable issues remain.
 - All remaining issues are blocked.
 - A critical integrity or security issue prevents safe execution.
@@ -106,7 +105,7 @@ Run applicable lint, typecheck, unit tests and build. Record actual results.
 
 Never claim tests passed without evidence.
 
-Independent review and CI are required for merge.
+Routine issues can be published to `develop` after the acceptance criteria and required checks pass. Protected changes require independent review. Independent review and CI are required for the release PR into `prod`.
 
 Protected changes require human approval per `AUTONOMY.md`.
 

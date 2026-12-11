@@ -143,6 +143,29 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
     } finally {
       pilot.close();
     }
+    const supervised = openExecutionStore(":memory:");
+    try {
+      supervised.setPilotMode("ready");
+      const outcome = await runSandboxPilotCycle({
+        backlog: { repository: backlog.repository, list: backlog.list },
+        worktrees: { ...worktrees, refreshDevelop: worktrees.developSha }, store: supervised,
+        scopes: new Map([[7, { ...scopes.get(7), paths: ["fixture.txt"], protected: false }]]),
+        owner: "supervised", leaseMs: 30_000, executable: "synthetic", timeoutMs: 1000, diagnosticTimeoutMs: 1000,
+        allowWorkers: () => true, promptFor: String,
+        run: async ({ cwd }) => {
+          await writeFile(join(cwd, "fixture.txt"), "synthetic");
+          return { status: "exited", exitCode: 0, turn: {
+            status: "completed", usage: { inputTokens: 2, cachedInputTokens: 0, outputTokens: 1 },
+          } };
+        },
+      });
+      assert.deepEqual(outcome.delivery, []);
+      const [candidate] = supervised.latestAttempts();
+      assert.equal(candidate.status, "reviewing");
+      assert.equal(await readFile(join(candidate.worktree, "fixture.txt"), "utf8"), "synthetic");
+    } finally {
+      supervised.close();
+    }
     const executionStore = openExecutionStore(":memory:");
     try {
       const modes = [];

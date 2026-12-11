@@ -13,7 +13,7 @@ type IssueScope = {
 };
 type Store = ReturnType<typeof openExecutionStore>;
 type DispatchOptions = {
-  backlog: ReturnType<typeof createGithubBacklog>;
+  backlog: Pick<ReturnType<typeof createGithubBacklog>, "repository" | "list">;
   worktrees: ReturnType<typeof createGitWorktrees>;
   store: Store;
   scopes: ReadonlyMap<number, IssueScope>;

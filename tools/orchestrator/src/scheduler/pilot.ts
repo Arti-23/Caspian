@@ -3,11 +3,12 @@ import { dispatchAndExecute } from "./execute.ts";
 
 type ExecutionOptions = Parameters<typeof dispatchAndExecute>[0];
 type DeliveryOptions = Parameters<typeof deliverAttempt>[0];
-type Options = ExecutionOptions & {
+type Options = ExecutionOptions & ({
+  backlog: DeliveryOptions["backlog"];
   deliveryFor: (issue: number) => Pick<DeliveryOptions,
     "acceptanceCriteria" | "runChecks" | "checkTimeoutMs" | "installationToken" |
     "classify" | "humanApproval" | "getGithub" | "workflowFile">;
-};
+} | { deliveryFor?: undefined });
 
 export async function runSandboxPilotCycle(options: Options) {
   const { store, worktrees, backlog, owner } = options;
@@ -35,6 +36,7 @@ export async function runSandboxPilotCycle(options: Options) {
   const clock = options.clock ?? Date.now;
   try {
     const execution = await dispatchAndExecute({ ...options, allowWorkers: allowed, signal, run });
+    if (!options.deliveryFor) return { mode: store.pilotMode(), execution, delivery };
     for (const attempt of store.latestAttempts()) {
       if (!allowed()) break;
       const issue = Number(attempt.issueId);
@@ -43,7 +45,7 @@ export async function runSandboxPilotCycle(options: Options) {
         (attempt.ended === null && attempt.expires <= clock())) continue;
       try {
         const outcome = await deliverAttempt({
-          ...options.deliveryFor(issue), store, worktrees, backlog, attemptId: attempt.id, owner,
+          ...options.deliveryFor(issue), store, worktrees, backlog: options.backlog, attemptId: attempt.id, owner,
           executable: options.executable, timeoutMs: options.timeoutMs, allowReviewer: allowed, allowDelivery: allowed,
           signal, clock, run,
         });

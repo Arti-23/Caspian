@@ -23,6 +23,18 @@ Antes de un push directo a `develop`, verificar criterios de aceptación, lint, 
 
 Para una promoción autorizada, abrir un PR de `develop` a `prod` y comprobar el SHA revisado y los checks de CI vigentes antes de fusionar. Bloquear el lanzamiento inicial hasta las pruebas manuales de catálogo, login, permisos, media, carrito, WhatsApp y promociones. Una vez configurada `prod` como rama de producción en Vercel, cada actualización de esa rama dispara el despliegue de la nueva versión. Mantener el procedimiento de rollback documentado.
 
+## Ciclo supervisado en el sandbox
+
+En la cuenta aislada de WSL, preparar un checkout de `Arti-23/caspian-automation-sandbox` y una carpeta de worktrees separada, ambos dentro del directorio personal de Linux. Definir `CODEX_HOME` con la sesión aislada de ChatGPT. El comando acepta un solo fixture sintético por ejecución, el issue 7 u 8.
+
+```bash
+node tools/orchestrator/src/pilot-run.ts <checkout-sandbox> <directorio-de-trabajo> 7
+node tools/orchestrator/src/pilot-control.ts <directorio-de-trabajo>/pilot.sqlite resume
+node tools/orchestrator/src/pilot-run.ts <checkout-sandbox> <directorio-de-trabajo> 7
+```
+
+La primera invocación prepara una base pausada si aún no existe. Revisar su estado antes de reanudar. El ciclo deja el fixture en su worktree para revisión local y conserva la evidencia de uso. El comando consulta GitHub en modo público de solo lectura y finaliza al terminar el ciclo. Ctrl+C cancela la ejecución a través del supervisor y espera la confirmación de parada.
+
 ## Reporte
 
 Para consultar un día sin iniciar el orquestador, ejecutar `node tools/orchestrator/src/daily-report.ts <archivo.sqlite> [AAAA-MM-DD]`. Si se omite la fecha, el comando usa el día local del equipo.

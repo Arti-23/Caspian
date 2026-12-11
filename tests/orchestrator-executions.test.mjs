@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { DatabaseSync } from "node:sqlite";
 import { openExecutionStore } from "../tools/orchestrator/src/state/executions.ts";
 
 function lease(overrides = {}) {
@@ -160,4 +162,46 @@ test("una integración comprobada sin evidencia local queda bloqueada y no se re
     assert.equal(store.getAttempt("attempt-1").status, "blocked");
     assert.equal(store.acquire(retry).kind, "settled");
   } finally { store.close(); }
+});
+
+test("el reporte diario lee SQLite sin modificarla y omite evidencia privada", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "caspian-report-"));
+  const path = join(directory, "state.sqlite");
+  const missing = join(directory, "missing.sqlite");
+  const command = fileURLToPath(new URL("../tools/orchestrator/src/daily-report.ts", import.meta.url));
+  const now = new Date(2026, 11, 11, 12).getTime();
+  try {
+    const store = openExecutionStore(path);
+    try {
+      const state = lease({ issueId: "32", now, expires: now + 1_000 });
+      assert.equal(store.acquire(state).kind, "acquired");
+      assert.equal(store.recordUsage(state.id, "observed", "implementer", now + 1,
+        { inputTokens: 12, cachedInputTokens: 3, outputTokens: 4 }), true);
+      assert.equal(store.recordUsage(state.id, "unknown", "reviewer", now + 2, null), true);
+      assert.equal(store.finish(state.id, state.owner, now + 3, "failed", { error: "mensaje-confidencial-de-prueba" }), true);
+    } finally {
+      store.close();
+    }
+    const before = await readFile(path);
+    const report = execFileSync(process.execPath, [command, path, "2026-12-11"], { encoding: "utf8" });
+    assert.match(report, /#32 · intento 1 · failed/u);
+    assert.match(report, /entrada 12 \(3 en caché\) · salida 4/u);
+    assert.match(report, /reviewer · entrada desconocida .* eventos sin medición 1/u);
+    assert.doesNotMatch(report, /mensaje-confidencial|coordinator-1|state\.sqlite/u);
+    assert.match(execFileSync(process.execPath, [command, path, "2026-12-12"], { encoding: "utf8" }), /Sin intentos finalizados/u);
+    assert.throws(() => execFileSync(process.execPath, [command, path, "2026-02-30"], { stdio: "pipe" }), /Fecha inválida/u);
+    assert.throws(() => execFileSync(process.execPath, [command, missing, "2026-12-11"], { stdio: "pipe" }), /No se pudo leer/u);
+    await assert.rejects(readFile(missing), { code: "ENOENT" });
+    assert.deepEqual(await readFile(path), before);
+    const legacy = new DatabaseSync(path);
+    try {
+      legacy.exec("DROP TABLE deferred_launch; DROP TABLE attempt_setup; ALTER TABLE attempt DROP COLUMN checks_outcome");
+    } finally {
+      legacy.close();
+    }
+    const legacyReport = execFileSync(process.execPath, [command, path, "2026-12-11"], { encoding: "utf8" });
+    assert.equal(legacyReport, report);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });

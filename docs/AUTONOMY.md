@@ -22,6 +22,8 @@ Antes de un push directo a `develop`, verificar criterios de aceptación, lint, 
 Para una promoción autorizada, abrir un PR de `develop` a `prod` y comprobar el SHA revisado y los checks de CI vigentes antes de fusionar. Bloquear el lanzamiento inicial hasta las pruebas manuales de catálogo, login, permisos, media, carrito, WhatsApp y promociones. Una vez configurada `prod` como rama de producción en Vercel, cada actualización de esa rama dispara el despliegue de la nueva versión. Mantener el procedimiento de rollback documentado.
 
 ## Reporte
+
+Para consultar un día sin iniciar el orquestador, ejecutar `node tools/orchestrator/src/daily-report.ts <archivo.sqlite> [AAAA-MM-DD]`. Si se omite la fecha, el comando usa el día local del equipo.
 Diario local: fecha, tareas completadas/bloqueadas, PR/SHA, checks, tokens observados/estimados por separado, consumo por rol, reintentos, intervenciones, decisiones pendientes y siguiente tarea. Sin datos sensibles. Registrar métricas antes/después de introducir Skills, MCP o subagentes; comparar tareas equivalentes en worktrees aislados, medir calidad y no solo tokens. No activar RAG ni A2A sin caso de uso.
 
 Referencias: https://developers.openai.com/blog/eval-skills ; https://developers.openai.com/blog/skills-agents-sdk ; https://supabase.com/docs/guides/ai-tools/mcp . Verificar CLI actual y documentación oficial al bootstrap.

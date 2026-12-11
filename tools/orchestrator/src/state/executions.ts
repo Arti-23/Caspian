@@ -457,20 +457,39 @@ export function openExecutionStore(path: string) {
       usage?.inputTokens ?? null, usage?.cachedInputTokens ?? null, usage?.outputTokens ?? null).changes === 1;
   }
 
-  function report(from: number, to: number) {
-    duration(from, to);
-    const attempts = database.prepare(readAttempt + " WHERE ended >= ? AND ended < ? ORDER BY ended, id").all(from, to) as Attempt[];
-    const usage = database.prepare(`
-      SELECT role, COUNT(*) - COUNT(input) AS unmeasured,
-        SUM(input) AS inputTokens, SUM(cached) AS cachedInputTokens, SUM(output) AS outputTokens
-      FROM usage WHERE occurred >= ? AND occurred < ? GROUP BY role ORDER BY role
-    `).all(from, to);
-    const deferred = database.prepare(`
-      SELECT id, issue_id AS issueId, reserved, deferred FROM deferred_launch
-      WHERE deferred >= ? AND deferred < ? ORDER BY deferred, id
-    `).all(from, to);
-    return { attempts, usage, deferred };
-  }
+  return { pilotMode, setPilotMode, getAttempt, latestAttempts, attemptPaths, acquire, renew, markWorktreeReady, advance, finish, finishUnlaunched, deferUnlaunched, expired, claimLaunch, claimReview, claimChecks, claimTimeoutDiagnostic, markStopUnverified, reconcileStopped, recordTimeoutDiagnostic, getTimeoutDiagnostic, blockUnrecoverableRetry, recordUsage, report: (from: number, to: number) => queryExecutionReport<Attempt>(database, from, to, readAttempt, true), close: () => database.close() };
+}
 
-  return { pilotMode, setPilotMode, getAttempt, latestAttempts, attemptPaths, acquire, renew, markWorktreeReady, advance, finish, finishUnlaunched, deferUnlaunched, expired, claimLaunch, claimReview, claimChecks, claimTimeoutDiagnostic, markStopUnverified, reconcileStopped, recordTimeoutDiagnostic, getTimeoutDiagnostic, blockUnrecoverableRetry, recordUsage, report, close: () => database.close() };
+function queryExecutionReport<T>(database: DatabaseSync, from: number, to: number, attemptQuery: string, hasDeferred: boolean) {
+  duration(from, to);
+  const attempts = database.prepare(attemptQuery + " WHERE ended >= ? AND ended < ? ORDER BY ended, id").all(from, to) as T[];
+  const usage = database.prepare(`
+    SELECT role, COUNT(*) - COUNT(input) AS unmeasured,
+      SUM(input) AS inputTokens, SUM(cached) AS cachedInputTokens, SUM(output) AS outputTokens
+    FROM usage WHERE occurred >= ? AND occurred < ? GROUP BY role ORDER BY role
+  `).all(from, to);
+  const deferred = hasDeferred ? database.prepare(`
+    SELECT id, issue_id AS issueId, reserved, deferred FROM deferred_launch
+    WHERE deferred >= ? AND deferred < ? ORDER BY deferred, id
+  `).all(from, to) : [];
+  return { attempts, usage, deferred };
+}
+
+export function readExecutionReport(path: string, from: number, to: number) {
+  const database = new DatabaseSync(path, { readOnly: true });
+  try {
+    database.exec("BEGIN");
+    const checkColumn = database.prepare("SELECT name FROM pragma_table_info('attempt') WHERE name = 'checks_outcome'").get();
+    const hasDeferred = Boolean(database.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'deferred_launch'").get());
+    const attemptQuery = `
+      SELECT issue_id AS issueId, ordinal AS number, status, head_sha AS headSha,
+        ${checkColumn ? "checks_outcome" : "NULL"} AS checksOutcome
+      FROM attempt`;
+    type ReportAttempt = Pick<Attempt, "issueId" | "number" | "status" | "headSha" | "checksOutcome">;
+    const report = queryExecutionReport<ReportAttempt>(database, from, to, attemptQuery, hasDeferred);
+    database.exec("COMMIT");
+    return report;
+  } finally {
+    database.close();
+  }
 }

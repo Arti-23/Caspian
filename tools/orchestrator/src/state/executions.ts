@@ -3,12 +3,12 @@ import { realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { CodexTurn } from "../adapters/codex-events.ts";
+import { pilotControl } from "./pilot-control.ts";
 import { maxAttempts, maxConcurrent, normalizeScope, overlaps } from "../scheduler/select.ts";
 
 type Phase = "running" | "reviewing" | "checks";
 type Outcome = "merged" | "failed" | "blocked" | "paused" | "interrupted";
 type Role = "planner" | "implementer" | "reviewer" | "coordinator";
-type PilotMode = "ready" | "paused" | "stopped";
 type Usage = Extract<CodexTurn, { status: "completed" }>["usage"];
 
 type Lease = {
@@ -155,17 +155,7 @@ export function openExecutionStore(path: string) {
     ) STRICT;
   `);
 
-  function pilotMode(): PilotMode {
-    const row = database.prepare("SELECT mode FROM pilot_control WHERE id = 1").get();
-    return row ? row.mode as PilotMode : "paused";
-  }
-
-  function setPilotMode(mode: PilotMode, reason?: string): boolean {
-    return database.prepare(`
-      INSERT INTO pilot_control (id, mode, reason) VALUES (1, ?, ?)
-      ON CONFLICT (id) DO UPDATE SET mode = excluded.mode, reason = excluded.reason WHERE pilot_control.mode <> 'stopped'
-    `).run(mode, reason ?? null).changes === 1;
-  }
+  const { pilotMode, setPilotMode } = pilotControl(database);
 
   function getAttempt(id: string): Attempt | undefined {
     return database.prepare(readAttempt + " WHERE id = ?").get(id) as Attempt | undefined;

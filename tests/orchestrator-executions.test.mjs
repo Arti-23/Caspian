@@ -205,3 +205,46 @@ test("el reporte diario lee SQLite sin modificarla y omite evidencia privada", a
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("los controles del piloto se comparten entre procesos y stop es definitivo", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "caspian-pilot-control-"));
+  const path = join(directory, "pilot #1.sqlite");
+  const missing = join(directory, "missing.sqlite");
+  const unrelated = join(directory, "unrelated.sqlite");
+  const command = fileURLToPath(new URL("../tools/orchestrator/src/pilot-control.ts", import.meta.url));
+  const invoke = (action, database = path) => execFileSync(process.execPath, [command, database, action], { encoding: "utf8", stdio: "pipe" });
+  try {
+    const store = openExecutionStore(path);
+    try {
+      assert.match(invoke("status"), /piloto: paused/u);
+      assert.match(invoke("resume"), /piloto: ready/u);
+      assert.equal(store.pilotMode(), "ready");
+      assert.match(invoke("pause"), /piloto: paused/u);
+      assert.equal(store.pilotMode(), "paused");
+      assert.match(invoke("resume"), /piloto: ready/u);
+      assert.match(invoke("stop"), /piloto: stopped/u);
+      assert.equal(store.pilotMode(), "stopped");
+      assert.match(invoke("stop"), /piloto: stopped/u);
+      assert.throws(() => invoke("resume"), /definitivo/u);
+      assert.equal(store.pilotMode(), "stopped");
+      assert.equal(store.latestAttempts().length, 0);
+    } finally {
+      store.close();
+    }
+    assert.throws(() => invoke("invalid"), /Acción inválida/u);
+    assert.throws(() => invoke("status", missing), /No se pudo abrir/u);
+    assert.throws(() => invoke("resume", missing), /No se pudo abrir/u);
+    await assert.rejects(readFile(missing), { code: "ENOENT" });
+    const other = new DatabaseSync(unrelated);
+    try {
+      other.exec("CREATE TABLE unrelated (id INTEGER)");
+      const before = await readFile(unrelated);
+      assert.throws(() => invoke("resume", unrelated), /No se pudo abrir/u);
+      assert.deepEqual(await readFile(unrelated), before);
+    } finally {
+      other.close();
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

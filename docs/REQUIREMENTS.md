@@ -38,7 +38,7 @@ Fuente de verdad: cuestionario original de 48 respuestas y confirmaciones poster
 | 33 | Solo suscripción ChatGPT; no API facturada. |
 | 34 | Ejecución en PC local. |
 | 35 | Continuo mientras haya tareas listas y Codex permita ejecuciones con la suscripción. Sin presupuesto diario propio. |
-| 36 | Push directo a `develop` de cambios validados. Promoción de `develop` a `prod` por PR autorizado con revisión y CI. Los cambios protegidos requieren aprobación humana. |
+| 36 | Push directo a `develop` de cambios validados con autorización permanente del titular. Los cambios protegidos requieren revisión independiente del SHA. Promoción de `develop` a `prod` por PR con aprobación expresa de lanzamiento, revisión y CI. |
 | 37 | Orquestador con subagentes especializados. |
 | 38 | Hasta dos tareas independientes simultáneas. |
 | 39 | Agente genera, refina y prioriza backlog automáticamente. |

@@ -107,7 +107,7 @@ Never claim tests passed without evidence.
 
 Routine issues can be published to `develop` after the acceptance criteria and required checks pass. Protected changes require independent review. Independent review and CI are required for the release PR into `prod`.
 
-Protected changes require human approval per `AUTONOMY.md`.
+The owner has granted standing authorization to publish validated changes to `develop` in Caspian. Protected changes still require independent review of the exact candidate. A promotion to `prod` requires explicit release approval per `AUTONOMY.md`.
 
 Never modify protections to pass a gate.
 

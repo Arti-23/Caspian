@@ -4,6 +4,7 @@ type ButtonProps = ComponentProps<"button"> & {
   variant?: "primary" | "secondary" | "destructive";
 };
 
+// El valor predeterminado type="button" evita el envío accidental de formularios.
 export function Button({ variant = "primary", type = "button", className = "", ...props }: ButtonProps) {
   return (
     <button

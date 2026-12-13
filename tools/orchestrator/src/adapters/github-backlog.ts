@@ -3,6 +3,8 @@ export type BacklogIssue = {
   state: "open" | "closed";
   stateReason: string | null;
   body: string;
+  authorId: number | null;
+  authorAssociation: string | null;
 };
 
 type BacklogOptions = {
@@ -34,7 +36,11 @@ async function listIssues(endpoint: string, request: typeof fetch, token?: strin
         (row.body !== null && typeof row.body !== "string")) {
         throw new TypeError("Invalid GitHub issue data");
       }
-      issues.push({ number: row.number, state: row.state, stateReason: row.state_reason, body: row.body ?? "" });
+      issues.push({
+        number: row.number, state: row.state, stateReason: row.state_reason, body: row.body ?? "",
+        authorId: row.user && typeof row.user === "object" && "id" in row.user && typeof row.user.id === "number" ? row.user.id : null,
+        authorAssociation: typeof row.author_association === "string" ? row.author_association : null,
+      });
     }
     if (payload.length < 100) return issues;
   }

@@ -8,9 +8,10 @@ import { createIsolatedChecks } from "./adapters/isolated-checks.ts";
 import { runCaspianContinuously } from "./scheduler/pilot.ts";
 import { normalizeScope } from "./scheduler/select.ts";
 import { openExecutionStore } from "./state/executions.ts";
+import { matchesIssueSnapshot, readAutomaticIssue, routineAreas } from "./issue-admission.ts";
 
 const repository = "arti-23/caspian";
-const routineAreas = ["apps/web/src/app/(storefront)/_components/", "apps/web/src/shared/ui/"];
+
 type Scope = {
   issue: number; backlogId: string; paths: string[]; dependencies: {issue: number; backlogId: string}[];
   task: string; acceptanceCriteria: string;
@@ -85,7 +86,7 @@ async function main(configPath: string, signal: AbortSignal) {
       throw new Error("La instalación debe estar restringida a Caspian.");
     }
   }
-  const backlog = createGithubBacklog({ repository, installationToken: async () => backlogToken });
+  const github = createGithubBacklog({ repository, installationToken: async () => backlogToken });
   const worktrees = createGitWorktrees({ repository, checkout, worktreeRoot: root });
   const statePath = join(root, "continuous.sqlite");
   const existing = lstatSync(statePath, { throwIfNoEntry: false });
@@ -93,6 +94,40 @@ async function main(configPath: string, signal: AbortSignal) {
   const store = openExecutionStore(statePath);
   const runChecks = createIsolatedChecks(node, pnpm);
   try {
+    const automatic = new Map<number, string>();
+    async function automaticIssueIsCurrent(issue: number, body: string) {
+      const response = await fetch("https://api.github.com/graphql", {
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(15_000),
+        headers: { authorization: "Bearer " + backlogToken, "content-type": "application/json" },
+        body: JSON.stringify({
+          query: 'query($number:Int!){repository(owner:"Arti-23",name:"Caspian"){issue(number:$number){body state authorAssociation author{login} editor{login}}}}',
+          variables: { number: issue },
+        }),
+      });
+      if (!response.ok) throw new Error("No se pudo verificar el autor del issue.");
+      const payload = await response.json();
+      return !payload.errors && matchesIssueSnapshot(payload.data?.repository?.issue, body);
+    }
+    async function stillApproved(issue: number) {
+      const body = automatic.get(issue);
+      return body === undefined || await automaticIssueIsCurrent(issue, body);
+    }
+    if (store.pilotMode() === "ready") {
+      for (const issue of await github.list()) {
+        const scope = readAutomaticIssue(issue);
+        if (!scope || scopes.has(issue.number)) continue;
+        const entry = git(checkout, "ls-tree", "origin/develop", "--", scope.paths[0]);
+        if (!entry.startsWith("100644 blob ")) continue;
+        if (!await automaticIssueIsCurrent(issue.number, issue.body)) continue;
+        scopes.set(issue.number, scope);
+        automatic.set(issue.number, issue.body);
+      }
+    }
+    const backlog = { ...github, list: async () => (await github.list()).map((issue) => {
+      if (!automatic.has(issue.number)) return issue;
+      if (automatic.get(issue.number) !== issue.body || !readAutomaticIssue(issue)) return { ...issue, body: "" };
+      return { ...issue, body: `<!-- caspian-backlog-id: UI-AUTO-${issue.number} -->\nPrioridad propuesta: P1\n\n## Dependencias\n\nNinguna` };
+    }) };
     const caspian = await runCaspianContinuously({
       store, backlog, worktrees, signal, legacyIntegrations,
       executable: join(home, ".local/bin/codex"),
@@ -121,8 +156,12 @@ async function main(configPath: string, signal: AbortSignal) {
         return {
           acceptanceCriteria: scope.acceptanceCriteria,
           runChecks, checkTimeoutMs: 300_000,
-          installationToken: async () => publisherToken,
+          installationToken: async () => {
+            if (!await stillApproved(issue)) throw new Error("El issue cambió antes del push.");
+            return publisherToken;
+          },
           classify: async ({ base, sha }) => {
+            if (!await stillApproved(issue)) return "unknown";
             const location = attempt.worktree;
             if (git(location, "rev-parse", "HEAD") !== sha || git(location, "rev-parse", "HEAD^") !== base ||
                 !worktrees.scopedProgress(issue, location, base, scope.paths)?.hasChanges) return "unknown";

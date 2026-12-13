@@ -41,6 +41,12 @@ El coordinador de WSL se ejecuta con `node tools/orchestrator/src/continuous-run
 
 La base `continuous.sqlite` nace pausada. El operador usa `pilot-control.ts` para reanudarla. El coordinador termina al vaciarse la cola admisible y conserva el estado para la siguiente invocación. Los checks exportan el SHA a un área temporal sin archivos ni credenciales del operador; la instalación bloqueada deshabilita scripts y pnpmfile, y lint, tipos, pruebas y build se ejecutan sin red. La publicación exige revisión y checks del mismo candidato.
 
+## Arranque automático por issues nuevos
+
+La tarea local **Caspian Continuous** invoca el coordinador cada cinco minutos mientras la PC esté encendida y la sesión de Windows esté iniciada. La tarea evita ejecuciones simultáneas y respeta el estado persistido de pausa o parada. Se registra con `tools/orchestrator/register-trigger.ps1` después de configurar el launcher local y WSL.
+
+Para la admisión automática, el titular puede [abrir el formulario prellenado de cambio de UI](https://github.com/Arti-23/Caspian/issues/new?body=%3C!--%20caspian-auto-ui%20--%3E%0A%0A%23%23%20Archivo%0A%0A%0A%23%23%20Tarea%0A%0A%0A%23%23%20Criterios%20de%20aceptaci%C3%B3n%0A%0A%0A%23%23%20Dependencias%0A%0ANinguna%0A). El coordinador verifica que el titular sea el autor y, si hubo una edición, también el editor. Solo admite un archivo existente dentro de los componentes del storefront o la UI compartida, con una tarea y criterios explícitos y sin dependencias. Los demás issues conservan su flujo de refinamiento y alcance registrado.
+
 ## Reporte
 
 Para consultar un día sin iniciar el orquestador, ejecutar `node tools/orchestrator/src/daily-report.ts <archivo.sqlite> [AAAA-MM-DD]`. Si se omite la fecha, el comando usa el día local del equipo.

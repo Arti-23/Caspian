@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { homedir, release, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,7 +7,8 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { runCodexProcess } from "../tools/orchestrator/src/adapters/codex-process.ts";
 
-const wsl = process.platform === "linux" && release().toLowerCase().includes("microsoft");
+const wsl = process.platform === "linux" && release().toLowerCase().includes("microsoft") &&
+  existsSync(`/run/user/${process.getuid?.()}/bus`);
 const supportsProcessTree = process.platform === "win32" || wsl;
 const probeRoot = wsl ? process.cwd() : tmpdir();
 const descendantProgram = [

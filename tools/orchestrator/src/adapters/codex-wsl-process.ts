@@ -53,7 +53,7 @@ function systemctl(args: string[]): Promise<string | null> {
   });
 }
 
-async function emptyScope(unit: string): Promise<boolean> {
+export async function emptyScope(unit: string): Promise<boolean> {
   await systemctl(["stop", unit]);
   const state = await systemctl(["show", "--property=ActiveState", "--property=ControlGroup", unit]);
   const empty = state !== null &&

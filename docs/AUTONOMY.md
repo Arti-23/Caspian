@@ -35,6 +35,12 @@ node tools/orchestrator/src/pilot-run.ts <checkout-sandbox> <directorio-de-traba
 
 La primera invocación prepara una base pausada si aún no existe. Revisar su estado antes de reanudar. El ciclo deja el fixture en su worktree para revisión local y conserva la evidencia de uso. El comando consulta GitHub en modo público de solo lectura y finaliza al terminar el ciclo. Ctrl+C cancela la ejecución a través del supervisor y espera la confirmación de parada.
 
+## Arranque continuo en Caspian
+
+El coordinador de WSL se ejecuta con `node tools/orchestrator/src/continuous-run.ts <config-local.json>`. La configuración local fija el checkout de Caspian, el directorio de worktrees, el pnpm compatible con el lockfile y el registro autorizado de issues. Cada entrada de `scopes` declara número (`issue`), ID de backlog, dependencias, rutas, tarea y criterios de aceptación. La admisión inicial se limita a componentes del storefront y de la biblioteca de UI. Para dependencias integradas antes de crear la base local, `legacyIntegrations` registra el issue, ID de backlog y SHA verificable en `develop`. Mantener este registro fuera del checkout ejecutado. El proceso usa la sesión aislada indicada por `CODEX_HOME` y recibe por entrada estándar los tokens de instalación de Backlog y Publisher restringidos a Caspian. Las credenciales deben permanecer en el coordinador.
+
+La base `continuous.sqlite` nace pausada. El operador usa `pilot-control.ts` para reanudarla. El coordinador termina al vaciarse la cola admisible y conserva el estado para la siguiente invocación. Los checks exportan el SHA a un área temporal sin archivos ni credenciales del operador; la instalación bloqueada deshabilita scripts y pnpmfile, y lint, tipos, pruebas y build se ejecutan sin red. La publicación exige revisión y checks del mismo candidato.
+
 ## Reporte
 
 Para consultar un día sin iniciar el orquestador, ejecutar `node tools/orchestrator/src/daily-report.ts <archivo.sqlite> [AAAA-MM-DD]`. Si se omite la fecha, el comando usa el día local del equipo.

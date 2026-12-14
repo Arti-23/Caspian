@@ -23,6 +23,18 @@ test("un cambio de precio o disponibilidad devuelve el carrito actualizado sin g
   assert.deepEqual(checkoutResult([black], [], phone), { status: "changed", lines: [] });
 });
 
+test("la cotización conserva el precio original vigente y detecta cambios en el descuento", () => {
+  const request = { ...natural, unitPriceCents: 1100000, originalUnitPriceCents: 1300000 };
+  const current = { ...quote, original_price_cents: 1500000 };
+  const result = checkoutResult([request], [current], phone);
+  assert.equal(result.status, "changed");
+  assert.equal(result.lines[0].originalUnitPriceCents, 1500000);
+  assert.equal(checkoutResult([result.lines[0]], [current], phone).status, "ready");
+  const removed = checkoutResult([result.lines[0]], [{ ...current, price_cents: 1500000 }], phone);
+  assert.equal(removed.status, "changed");
+  assert.equal(removed.lines[0].originalUnitPriceCents, undefined);
+});
+
 test("el enlace codifica nombres, cantidades y total revalidados por el servidor", () => {
   const confirmed = [{ ...natural, unitPriceCents: quote.price_cents, productName: "Dato del navegador" }];
   assert.equal(checkoutResult(confirmed, [quote], null).status, "error");

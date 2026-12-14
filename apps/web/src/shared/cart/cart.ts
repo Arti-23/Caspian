@@ -7,6 +7,8 @@ type CartProduct = {
   productName: string;
   variantName: string | null;
   unitPriceCents: number;
+  originalUnitPriceCents?: number;
+  imageId?: string;
 };
 
 export type CartLine = CartProduct & { quantity: number };
@@ -16,11 +18,14 @@ type Cart = {
   add: (product: CartProduct) => boolean;
   setQuantity: (variantId: string, quantity: number) => void;
   remove: (variantId: string) => void;
-  acceptQuote: (lines: CartLine[]) => void;
+  acceptQuote: (lines: CartLine[]) => CartLine[];
 };
 
 export const estimatedTotal = (lines: readonly CartLine[]) =>
   lines.reduce((total, line) => total + line.unitPriceCents * line.quantity, 0);
+
+export const lineSavings = ({ originalUnitPriceCents, unitPriceCents, quantity }: CartLine) =>
+  Math.max(0, (originalUnitPriceCents ?? unitPriceCents) - unitPriceCents) * quantity;
 
 export function createCart(storage?: StateStorage) {
   return createStore<Cart>()(persist((set, get) => ({
@@ -42,7 +47,20 @@ export function createCart(storage?: StateStorage) {
       if (Number.isSafeInteger(estimatedTotal(lines))) set({ lines });
     },
     remove: (variantId) => set({ lines: get().lines.filter((line) => line.variantId !== variantId) }),
-    acceptQuote: (lines) => set({ lines }),
+    acceptQuote: (quote) => {
+      const currentById = new Map(get().lines.map((line) => [line.variantId, line]));
+      const lines = quote.map((line) => {
+        const current = currentById.get(line.variantId);
+        if (!current) return line;
+        return {
+          ...line,
+          variantName: line.variantName ?? current.variantName,
+          ...(current.imageId && { imageId: current.imageId }),
+        };
+      });
+      set({ lines });
+      return lines;
+    },
   }), {
     name: "caspian-cart",
     storage: createJSONStorage(() => storage ?? localStorage),

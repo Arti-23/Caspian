@@ -1,13 +1,14 @@
 import type { CartLine } from "./cart";
 import { formatCatalogPrice } from "../catalog/product-selection.ts";
 
-type CheckoutRequest = Pick<CartLine, "variantId" | "quantity" | "unitPriceCents">;
+type CheckoutRequest = Pick<CartLine, "variantId" | "quantity" | "unitPriceCents" | "originalUnitPriceCents">;
 export type CheckoutQuote = {
   variant_id: string;
   slug: string;
   product_name: string;
   variant_name: string | null;
   price_cents: number;
+  original_price_cents?: number;
   available: boolean;
 };
 
@@ -29,7 +30,10 @@ export function parseCheckoutRequest(input: unknown): CheckoutRequest[] | null {
     const variantId = item.variantId.toLowerCase();
     if (variantIds.has(variantId)) return null;
     variantIds.add(variantId);
-    lines.push({ variantId, quantity: item.quantity, unitPriceCents: item.unitPriceCents });
+    const original = item.originalUnitPriceCents;
+    if (original !== undefined && (!Number.isSafeInteger(original) || original < item.unitPriceCents)) return null;
+    lines.push({ variantId, quantity: item.quantity, unitPriceCents: item.unitPriceCents,
+      ...(original !== undefined && { originalUnitPriceCents: original }) });
   }
   return lines;
 }
@@ -40,11 +44,18 @@ export function checkoutResult(request: CheckoutRequest[], quotes: CheckoutQuote
     const quote = byId.get(item.variantId);
     if (!quote?.available) return [];
     return [{ variantId: item.variantId, quantity: item.quantity, slug: quote.slug, productName: quote.product_name,
-      variantName: quote.variant_name, unitPriceCents: quote.price_cents }];
+      variantName: quote.variant_name, unitPriceCents: quote.price_cents,
+      ...(quote.original_price_cents !== undefined && quote.original_price_cents > quote.price_cents &&
+        { originalUnitPriceCents: quote.original_price_cents }) }];
   });
   const total = lines.reduce((sum, line) => sum + line.unitPriceCents * line.quantity, 0);
   if (!Number.isSafeInteger(total)) return { status: "error", message: "Reducí las cantidades para continuar." };
-  if (lines.length !== request.length || lines.some((line, index) => line.unitPriceCents !== request[index].unitPriceCents)) {
+  if (lines.length !== request.length || lines.some((line, index) => {
+    const previous = request[index];
+    return line.unitPriceCents !== previous.unitPriceCents ||
+      (previous.originalUnitPriceCents !== undefined &&
+        (line.originalUnitPriceCents ?? line.unitPriceCents) !== previous.originalUnitPriceCents);
+  })) {
     return { status: "changed", lines };
   }
   if (!whatsapp || !/^[1-9][0-9]{7,14}$/u.test(whatsapp)) {

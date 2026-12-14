@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useCart } from "../../../../shared/cart/use-cart";
 import { formatCatalogPrice, selectedProductVariant, type PublicVariant } from "../../../../shared/catalog/product-selection";
 import { Button } from "../../../../shared/ui/button";
-import { TextLink } from "../../../../shared/ui/text-link";
+import { DialogTrigger } from "../../../../shared/ui/dialog";
 
 type Media = { id: string; kind: "image" | "video"; alt_text: string };
 
@@ -17,9 +17,9 @@ export function ProductDetails({ media, productName, description, slug, variants
   const [feedback, setFeedback] = useState("");
   const add = useCart((cart) => cart.add);
   const selected = selectedProductVariant(variants, selectedId);
-  const cartQuantity = useCart((cart) => cart.lines.find((line) => line.variantId === selected?.id)?.quantity ?? 0);
   const activeIndex = Math.max(0, media.findIndex((item) => item.id === mediaId));
   const active = media[activeIndex];
+  const cartImage = active?.kind === "image" ? active : media.find((item) => item.kind === "image");
   const isSimple = variants.length === 1 && selected?.is_default;
   const selectedAttributes = Object.entries(selected?.attributes ?? {})
     .filter((entry): entry is [string, string | number] => typeof entry[1] === "string" || typeof entry[1] === "number");
@@ -94,14 +94,16 @@ export function ProductDetails({ media, productName, description, slug, variants
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-4">
-          {selected?.available && <Button className="grow sm:grow-0" onClick={() => {
+          {selected?.available && <DialogTrigger variant="primary" className="grow sm:grow-0" onClick={(event) => {
             const added = add({ variantId: selected.id, slug, productName,
-              variantName: isSimple ? null : selected.name, unitPriceCents: selected.price_cents });
-            setFeedback(added ? "Agregado al carrito" : "No se pudo agregar al carrito");
-          }}>Agregar al carrito</Button>}
-          <TextLink href="/carrito">Ver carrito</TextLink>
+              variantName: isSimple ? null : selected.name, unitPriceCents: selected.price_cents,
+              originalUnitPriceCents: selected.original_price_cents, imageId: cartImage?.id });
+            if (!added) event.preventDefault();
+            setFeedback(added ? "" : "No se pudo agregar al carrito");
+          }}>Agregar al carrito</DialogTrigger>}
+          <DialogTrigger>Ver carrito</DialogTrigger>
         </div>
-        <p role="status">{feedback}{feedback && cartQuantity > 0 ? ` · ${cartQuantity} en el carrito` : ""}</p>
+        <p role="status" className="empty:hidden">{feedback}</p>
       </section>
     </div>
   );

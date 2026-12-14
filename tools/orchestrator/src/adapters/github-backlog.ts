@@ -3,6 +3,7 @@ export type BacklogIssue = {
   state: "open" | "closed";
   stateReason: string | null;
   body: string;
+  title?: string;
   authorId: number | null;
   authorAssociation: string | null;
 };
@@ -38,6 +39,7 @@ async function listIssues(endpoint: string, request: typeof fetch, token?: strin
       }
       issues.push({
         number: row.number, state: row.state, stateReason: row.state_reason, body: row.body ?? "",
+        ...(typeof row.title === "string" ? { title: row.title } : {}),
         authorId: row.user && typeof row.user === "object" && "id" in row.user && typeof row.user.id === "number" ? row.user.id : null,
         authorAssociation: typeof row.author_association === "string" ? row.author_association : null,
       });

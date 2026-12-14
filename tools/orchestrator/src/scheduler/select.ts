@@ -15,7 +15,7 @@ export const maxAttempts = 4;
 export function normalizeScope(paths: readonly string[]): string[] {
   return paths.map((path) => path.toLowerCase()).filter((path) =>
     path.split("/").every((segment) =>
-      /^[a-z0-9_.@()-]+$/u.test(segment) &&
+      /^[a-z0-9_.@()[\]-]+$/u.test(segment) &&
       segment !== "." &&
       segment !== ".." &&
       !segment.endsWith("."),
@@ -28,12 +28,12 @@ export function overlaps(path: string, other: string): boolean {
 }
 
 // Input is a reconciled local snapshot. A durable lease must be acquired before launching work.
-export function selectIssues(issues: readonly ScheduledIssue[]): string[] {
+export function selectIssues(issues: readonly ScheduledIssue[], concurrency = maxConcurrent): string[] {
   if (new Set(issues.map((issue) => issue.id)).size !== issues.length) return [];
 
   const byId = new Map(issues.map((issue) => [issue.id, issue]));
   const active = issues.filter((issue) => activeStates.has(issue.state));
-  const capacity = maxConcurrent - active.length;
+  const capacity = concurrency - active.length;
   if (capacity <= 0) return [];
 
   const scopes = new Map(issues.map((issue) => [issue.id, normalizeScope(issue.paths)]));

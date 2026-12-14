@@ -102,7 +102,7 @@ export function runWslCodexProcess(invocation: CodexInvocation): Promise<Process
       "--",
       "/usr/bin/env", "-i", ...environment, "/usr/bin/bwrap",
       "--ro-bind", "/", "/",
-      "--bind", checkout, checkout,
+      invocation.readOnlyCheckout ? "--ro-bind" : "--bind", checkout, checkout,
       ...(stateDirectory ? ["--bind", stateDirectory, stateDirectory] : []),
       "--tmpfs", "/tmp",
       "--tmpfs", "/run",

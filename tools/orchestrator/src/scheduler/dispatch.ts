@@ -7,6 +7,7 @@ import { normalizeScope, selectIssues, type ScheduledIssue } from "./select.ts";
 type Prerequisite = { issue: number; backlogId: string };
 type IssueScope = {
   backlogId: string;
+  plannedBase?: string;
   dependencies: readonly Prerequisite[];
   paths: readonly string[];
   protected: boolean;
@@ -22,6 +23,7 @@ type DispatchOptions = {
   clock?: () => number;
   leaseMs: number;
   allowAssignments?: () => boolean;
+  concurrency?: 1 | 2;
 };
 
 type Assignment = {
@@ -45,7 +47,7 @@ function recordSetupFailure(store: Store, id: string, owner: string, now: number
   return store.finish(id, owner, now, "failed", { error: "Worktree setup failed before launch" });
 }
 
-function dependencies(body: string): Prerequisite[] | undefined {
+export function readDependencies(body: string): Prerequisite[] | undefined {
   const lines = body.split(/\r?\n/u);
   const start = lines.findIndex((line) => line.trim() === "## Dependencias");
   if (start === -1) return undefined;
@@ -107,7 +109,7 @@ export async function dispatchReady(options: DispatchOptions): Promise<DispatchR
     const id = String(issue.number);
     const attempt = latest.get(id);
     const scope = options.scopes.get(issue.number);
-    const dependsOn = dependencies(issue.body);
+    const dependsOn = readDependencies(issue.body);
     const rank = priority(issue.body);
     const known = scope !== undefined && remoteIdentities.get(issue.number) === scope.backlogId;
     const approvedDependencies = new Map(scope?.dependencies.map((dependency) => [dependency.issue, dependency.backlogId]));
@@ -136,7 +138,7 @@ export async function dispatchReady(options: DispatchOptions): Promise<DispatchR
     });
   }
 
-  const selected = selectIssues(issues);
+  const selected = selectIssues(issues, options.concurrency);
   const output: DispatchResult = { assignments: [], failures: [] };
   const allowed = () => options.allowAssignments?.() ?? true;
   if (!selected.length || !allowed()) return output;
@@ -145,6 +147,7 @@ export async function dispatchReady(options: DispatchOptions): Promise<DispatchR
     if (!allowed()) break;
     const issue = Number(issueId);
     const scope = options.scopes.get(issue)!;
+    if (scope.plannedBase && scope.plannedBase !== base) continue;
     const id = randomUUID();
     const previous = latest.get(issueId);
     const diagnostic = previous?.status === "failed" && options.store.getTimeoutDiagnostic(previous.id);

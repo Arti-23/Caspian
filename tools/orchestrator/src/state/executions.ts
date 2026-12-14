@@ -299,6 +299,20 @@ export function openExecutionStore(path: string) {
     return database.prepare(readAttempt + " WHERE ended IS NULL AND expires <= ? ORDER BY expires, id").all(now) as Attempt[];
   }
 
+  function blockChangedTicket(id: string, owner: string, now: number): boolean {
+    timestamp(now);
+    // Reviewing without a claimed reviewer and completed checks have no worker process to stop.
+    return database.prepare(`
+      UPDATE attempt SET status = 'blocked', ended = ?, error = 'Authorized ticket snapshot changed'
+      WHERE id = ? AND owner = ? AND started <= ? AND ended IS NULL
+        AND (
+          (status = 'reviewing' AND NOT EXISTS (SELECT 1 FROM review_launch WHERE attempt_id = attempt.id)
+            AND NOT EXISTS (SELECT 1 FROM check_launch WHERE attempt_id = attempt.id))
+          OR (status = 'checks' AND checks_outcome IS NOT NULL)
+        )
+    `).run(now, id, owner, now).changes === 1;
+  }
+
   function markStopUnverified(id: string, owner: string): boolean {
     // Preserve the lease and its occupied paths until recovery confirms containment.
     return database.prepare(`
@@ -447,7 +461,7 @@ export function openExecutionStore(path: string) {
       usage?.inputTokens ?? null, usage?.cachedInputTokens ?? null, usage?.outputTokens ?? null).changes === 1;
   }
 
-  return { pilotMode, setPilotMode, getAttempt, latestAttempts, attemptPaths, acquire, renew, markWorktreeReady, advance, finish, finishUnlaunched, deferUnlaunched, expired, claimLaunch, claimReview, claimChecks, claimTimeoutDiagnostic, markStopUnverified, reconcileStopped, recordTimeoutDiagnostic, getTimeoutDiagnostic, blockUnrecoverableRetry, recordUsage, report: (from: number, to: number) => queryExecutionReport<Attempt>(database, from, to, readAttempt, true), close: () => database.close() };
+  return { pilotMode, setPilotMode, getAttempt, latestAttempts, attemptPaths, acquire, renew, markWorktreeReady, advance, finish, finishUnlaunched, deferUnlaunched, expired, blockChangedTicket, claimLaunch, claimReview, claimChecks, claimTimeoutDiagnostic, markStopUnverified, reconcileStopped, recordTimeoutDiagnostic, getTimeoutDiagnostic, blockUnrecoverableRetry, recordUsage, report: (from: number, to: number) => queryExecutionReport<Attempt>(database, from, to, readAttempt, true), close: () => database.close() };
 }
 
 function queryExecutionReport<T>(database: DatabaseSync, from: number, to: number, attemptQuery: string, hasDeferred: boolean) {

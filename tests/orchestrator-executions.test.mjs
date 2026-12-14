@@ -16,6 +16,26 @@ function lease(overrides = {}) {
   };
 }
 
+test("un ticket editado libera el intento si no queda un agente o check activo", () => {
+  const store = openExecutionStore(":memory:");
+  const owner = "coordinator-1";
+  try {
+    assert.equal(store.acquire(lease()).kind, "acquired");
+    assert.equal(store.blockChangedTicket("attempt-1", owner, 110), false);
+    assert.equal(store.advance("attempt-1", owner, 120, "reviewing", { headSha: "candidate" }), true);
+    assert.equal(store.blockChangedTicket("attempt-1", owner, 201), true);
+    assert.equal(store.getAttempt("attempt-1").headSha, "candidate");
+    assert.equal(store.getAttempt("attempt-1").status, "blocked");
+    const next = lease({ id: "attempt-2", issueId: "AUTO-03", now: 202, expires: 300 });
+    assert.equal(store.acquire(next).kind, "acquired");
+    assert.equal(store.advance(next.id, owner, 220, "reviewing", { headSha: "candidate" }), true);
+    assert.equal(store.claimReview(next.id, owner, "candidate", 225, 255), true);
+    assert.equal(store.blockChangedTicket(next.id, owner, 301), false);
+  } finally {
+    store.close();
+  }
+});
+
 test("diferir antes del lanzamiento conserva evidencia sin consumir intentos", () => {
   const store = openExecutionStore(":memory:");
   try {

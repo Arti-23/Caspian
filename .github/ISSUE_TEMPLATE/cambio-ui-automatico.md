@@ -1,14 +1,8 @@
 ---
 name: Cambio de UI automático
-about: Cambio acotado a un archivo existente de componentes de tienda o UI compartida.
+about: Cambio de storefront con un pedido y criterios de aceptación verificables.
 title: ""
 ---
-
-<!-- caspian-auto-ui -->
-
-En Archivo, escribí la ruta exacta de un archivo existente de componentes de tienda o UI compartida, sin backticks.
-
-## Archivo
 
 ## Tarea
 

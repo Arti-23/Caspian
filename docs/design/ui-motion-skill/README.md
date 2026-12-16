@@ -1,6 +1,6 @@
-# Propuesta de skill UI Motion
+# Evaluación de la skill UI Motion
 
-[ui-motion](SKILL.md) está preparada para revisión humana. `AGENTS.md` establece las reglas comunes. La skill agrega una secuencia de trabajo reutilizable para revisar transiciones, foco y estados asíncronos en componentes que ya existen o se están incorporando. Complementa `implement-feature` en los cambios donde la interacción tiene estados que verificar.
+[ui-motion](../../../.agents/skills/ui-motion/SKILL.md) está activa con aprobación del titular. `AGENTS.md` establece las reglas comunes. La skill agrega una secuencia de trabajo reutilizable para revisar transiciones, foco y estados asíncronos en componentes que ya existen o se están incorporando. Complementa `implement-feature` en los cambios donde la interacción tiene estados que verificar.
 
 ## Casos de evaluación
 

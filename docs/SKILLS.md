@@ -1,5 +1,7 @@
 # Skills: aprendizaje y mantenimiento
 
+La propuesta de `ui-motion` cubre transiciones y cambios de estado de componentes interactivos. Sus casos de evaluación incluyen teclado, interrupciones y reducción de movimiento. [Propuesta y casos de evaluación](design/ui-motion-skill/README.md)
+
 La propuesta de `implement-ui-component` está lista para revisión humana. Incluye el procedimiento para aplicar los tokens de Caspian y corroborar los componentes en Storybook. [Borrador y casos de evaluación](design/skill-proposal/README.md)
 Una Skill encapsula un procedimiento repetible con disparador, entradas, pasos y resultado verificable. No es un agente ni una herramienta MCP. Mantener reglas globales en AGENTS.md, garantías en scripts/CI y detalles extensos en references/ cuando sean necesarios.
 

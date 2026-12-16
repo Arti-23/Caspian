@@ -69,6 +69,16 @@ Las medidas de tamaño/interlínea están en px como referencia a 16 px de raíz
 
 Tarjetas de catálogo planas por defecto. Conservar el foco al agrupar controles y desactivar movimiento decorativo con `prefers-reduced-motion`.
 
+## UI motion and interaction
+
+El movimiento ayuda a entender qué cambió y cómo se relacionan los elementos en pantalla. Usá transiciones sutiles que indiquen de dónde aparece una superficie, qué control se activó o qué estado cambió. El foco, la selección, los mensajes de estado y el inicio de una acción deben responder de inmediato.
+
+- Reutilizá los tokens de duración y curvas de aceleración compartidos. Los cambios de estado de controles son breves y los paneles usan el tiempo necesario para comunicar su desplazamiento. Si falta un token, definilo junto a los estilos compartidos con un propósito reutilizable.
+- En paneles, diálogos, popovers y menús, coordiná la entrada y la salida del contenido y del fondo. En secciones expandibles, galerías y selectores, mantené clara la relación entre el control, la selección y el contenido.
+- Preferí transiciones CSS de propiedades concretas, como `opacity`, `transform` y colores. Conservá las dimensiones cuando cambia una imagen o aparece un estado de carga. Reutilizá las primitivas y las utilidades existentes antes de sumar infraestructura.
+- Con `prefers-reduced-motion`, eliminá el desplazamiento y el movimiento repetitivo prescindible. Conservá señales como el foco, el texto de estado, la selección y los mensajes de error.
+- Verificá apertura, cierre, carga, selección y confirmación o error según el componente. Revisá teclado, foco, interacción rápida o interrumpida y reducción de movimiento. La animación debe permitir actuar y navegar durante la transición.
+
 ## Arquitectura propuesta
 
 1. **Contrato y presets.** `apps/web/src/shared/theme/` define roles tipados, registro de fuentes, presets y resolución. Caspian vive como un preset con marca, logo y valores iniciales propios. Gestión tiene un preset funcional fijo. El layout raíz conserva idioma y estructura del documento. Catálogo, precios, variantes y carrito desconocen qué preset se resolvió.

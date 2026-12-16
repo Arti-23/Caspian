@@ -1,0 +1,6 @@
+# MERGE into existing .codex/config.toml; do not replace it.
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 1
+# Close completed subagent threads before spawning another.
+# Keep existing sandbox, approvals, providers, MCP, and service-tier settings.

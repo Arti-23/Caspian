@@ -1,0 +1,5 @@
+# Proposed additive AGENTS.md section (review and merge, never replace)
+
+## Storefront UX and orchestration
+When implementing or modifying interactive storefront UI, explicitly consult the repository skills `ui-motion` and `storefront-ux-ui`. Appropriate feedback, entry/exit transitions and reduced-motion behavior are part of completion even when not individually specified. Inspect actual rendering when browser tooling is available; record limitations otherwise. The current visual implementation is not a constraint for authorized design exploration.
+For an explicitly authorized Design Lab orchestration run, the main agent follows `docs/design/ORCHESTRATOR.md` and uses the `design-orchestrator` skill. Delegate implementation to the configured named role for each issue, sequentially, then validate and persist evidence. Do not apply this workflow to unrelated issues without scope authorization. Existing requirements, approval gates, independent review, CI, security and autonomy constraints remain authoritative.

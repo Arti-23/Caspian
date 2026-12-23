@@ -1,7 +1,14 @@
-import { Button } from "../../../shared/ui/button";
+import { Card } from "../../../shared/ui/card";
 import { TextLink } from "../../../shared/ui/text-link";
+import { ManagementFeedback, ManagementPage } from "../_components/management-page";
 import { requireManagementAccess } from "./access";
-import { signOut } from "./actions";
+
+const shortcuts = [
+  { title: "Productos", description: "Creá una ficha con precio, variantes e imágenes.", action: "Nuevo producto", href: "/gestion/catalogo/productos/nuevo" },
+  { title: "Archivos", description: "Administrá las imágenes y los videos de la tienda.", action: "Abrir biblioteca", href: "/gestion/archivos" },
+  { title: "Promociones", description: "Editá descuentos por producto o categoría.", action: "Ver promociones", href: "/gestion/promociones" },
+  { title: "Portada", description: "Elegí las categorías y productos destacados.", action: "Configurar portada", href: "/gestion/ajustes/portada" },
+];
 
 export const dynamic = "force-dynamic";
 
@@ -9,18 +16,15 @@ export default async function ManagementHome({ searchParams }: { searchParams: P
   await requireManagementAccess();
   const { error } = await searchParams;
   return (
-    <main className="mx-auto grid max-w-5xl gap-6 px-6 py-10">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-semibold">Store Management</h1>
-        <form action={signOut}>
-          <Button type="submit" variant="secondary">Cerrar sesión</Button>
-        </form>
-      </header>
-      <TextLink href="/gestion/archivos">Archivos</TextLink>
-      <TextLink href="/gestion/catalogo">Catálogo</TextLink>
-      <TextLink href="/gestion/promociones">Promociones</TextLink>
-      <TextLink href="/gestion/ajustes">Ajustes</TextLink>
-      {error === "salida" && <p role="alert">No pudimos cerrar la sesión. Volvé a intentarlo.</p>}
-    </main>
+    <ManagementPage title="Inicio">
+      <ManagementFeedback error={error === "salida" && "No pudimos cerrar la sesión. Volvé a intentarlo."} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        {shortcuts.map(({ title, description, action, href }) => <Card key={href} className="grid content-start gap-2">
+          <h2 className="font-semibold">{title}</h2>
+          <p className="text-sm text-muted-foreground">{description}</p>
+          <TextLink href={href} className="w-fit text-sm">{action}</TextLink>
+        </Card>)}
+      </div>
+    </ManagementPage>
   );
 }

@@ -1,6 +1,8 @@
 import { resolveStorefrontTheme } from "../../../../shared/theme/resolve";
 import { Input } from "../../../../shared/ui/input";
+import { StatusBadge } from "../../../../shared/ui/status-badge";
 import { TextLink } from "../../../../shared/ui/text-link";
+import { ManagementDisclosure, ManagementFeedback, ManagementPage, ManagementSection } from "../../_components/management-page";
 import { requireManagementAccess } from "../access";
 import { BannerForm } from "./banner-form";
 import { BrandingForm } from "./branding-form";
@@ -17,32 +19,29 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const theme = resolveStorefrontTheme({ ...settings.data?.branding, version: 1, name: settings.data?.display_name });
   const availableImages = images.data ?? [];
   return (
-    <main className="mx-auto grid max-w-4xl gap-7 px-6 py-10">
-      <header className="grid gap-3"><TextLink href="/gestion">Volver a gestión</TextLink><h1 className="text-3xl font-semibold">Ajustes de tienda</h1></header>
-      <TextLink href="/gestion/ajustes/portada" className="w-fit">Configurar categorías y productos de portada</TextLink>
-      {params.ok && <p role="status">Cambios guardados.</p>}
-      {params.error && <p role="alert">{params.error === "datos" ? "Revisá los datos y la imagen del formulario." :
-        "No pudimos guardar los cambios."}</p>}
-      {settings.error || banners.error || images.error ? <p role="alert">No pudimos cargar los ajustes.</p> : (
+    <ManagementPage title="Ajustes de tienda" actions={<TextLink href="/gestion/ajustes/portada" className="text-sm">Configurar portada</TextLink>}>
+      <ManagementFeedback success={Boolean(params.ok) && "Cambios guardados."}
+        error={Boolean(params.error) && (params.error === "datos" ? "Revisá los datos y la imagen del formulario." : "No pudimos guardar los cambios.")} />
+      {settings.error || banners.error || images.error ? <ManagementFeedback error="No pudimos cargar los ajustes." /> : (
         <>
-          <BrandingForm key={settings.data?.logo_media_id ?? "default"} theme={theme} currentLogo={settings.data?.logo_media_id ?? null}>
-            <label className="grid gap-1">Nombre de la tienda<Input name="name" defaultValue={theme.name} required maxLength={80} /></label>
-            <label className="grid gap-1">WhatsApp con código de país
-              <Input name="whatsapp" inputMode="tel" defaultValue={settings.data?.whatsapp_number ?? ""}
-                pattern="[1-9][0-9]{7,14}" />
-            </label>
-          </BrandingForm>
-          <section className="grid gap-3">
-            <h2 className="text-xl font-semibold">Banners</h2>
-            <p className="text-sm">El primer banner publicado por posición se usa como imagen principal de portada.</p>
-            <details><summary className="min-h-11">Nuevo banner</summary><BannerForm key={banners.data.length} images={availableImages} /></details>
-            {banners.data.map((banner) => <details key={banner.id}>
-              <summary className="min-h-11">{banner.heading} · {banner.published ? "Publicado" : "Borrador"}</summary>
+          <ManagementSection title="Datos de la tienda">
+            <BrandingForm key={settings.data?.logo_media_id ?? "default"} theme={theme} currentLogo={settings.data?.logo_media_id ?? null}>
+              <label className="grid gap-1">Nombre de la tienda<Input name="name" defaultValue={theme.name} required maxLength={80} /></label>
+              <label className="grid gap-1">WhatsApp con código de país
+                <Input name="whatsapp" inputMode="tel" defaultValue={settings.data?.whatsapp_number ?? ""}
+                  pattern="[1-9][0-9]{7,14}" />
+              </label>
+            </BrandingForm>
+          </ManagementSection>
+          <ManagementSection title="Banners" description="El primer banner publicado por posición se usa como imagen principal de portada.">
+            <ManagementDisclosure label="Nuevo banner"><BannerForm key={banners.data.length} images={availableImages} /></ManagementDisclosure>
+            {banners.data.map((banner) => <ManagementDisclosure key={banner.id} label={banner.heading}
+              status={<StatusBadge tone={banner.published ? "success" : "neutral"}>{banner.published ? "Publicado" : "Borrador"}</StatusBadge>}>
               <BannerForm key={banner.media_id} images={availableImages} banner={banner} />
-            </details>)}
-          </section>
+            </ManagementDisclosure>)}
+          </ManagementSection>
         </>
       )}
-    </main>
+    </ManagementPage>
   );
 }

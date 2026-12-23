@@ -1,6 +1,9 @@
+import Link from "next/link";
 import { Button } from "../../../../shared/ui/button";
 import { Input } from "../../../../shared/ui/input";
+import { StatusBadge } from "../../../../shared/ui/status-badge";
 import { TextLink } from "../../../../shared/ui/text-link";
+import { ManagementDisclosure, ManagementFeedback, ManagementPage, ManagementSection } from "../../_components/management-page";
 import { requireManagementAccess } from "../access";
 import { saveCategory } from "./actions";
 import { DeleteEntry } from "./delete-entry";
@@ -37,39 +40,49 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
     params.error === "copia" ? "No pudimos duplicar el producto." :
     params.error ? "No pudimos completar el cambio." : "";
   return (
-    <main className="mx-auto grid max-w-5xl gap-8 px-6 py-10">
-      <header className="grid gap-3"><TextLink href="/gestion">Volver a gestión</TextLink><h1 className="text-3xl font-semibold">Catálogo</h1></header>
-      {message && <p role="alert">{message}</p>}
-      {params.ok && <p role="status">Cambio guardado.</p>}
-      {categories.error || products.error ? <p role="alert">No pudimos cargar el catálogo.</p> : (
-        <>
-          <section className="grid gap-4">
-            <h2 className="text-xl font-semibold">Productos</h2>
-            <TextLink href="/gestion/catalogo/productos/nuevo">Nuevo producto</TextLink>
-            {products.data.length === 0 && <p>Todavía no hay productos.</p>}
-            <ul className="grid gap-3">
-              {products.data.map((product) => (
-                <li key={product.id} className="flex flex-wrap items-center gap-3">
-                  <TextLink href={"/gestion/catalogo/productos/" + product.id}>{product.name}</TextLink>
-                  <span>{product.published ? "Publicado" : "Borrador"}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section className="grid max-w-lg gap-4">
-            <h2 className="text-xl font-semibold">Categorías</h2>
-            <details><summary className="min-h-11">Nueva categoría</summary><CategoryForm /></details>
-            {categories.data.length === 0 && <p>Todavía no hay categorías.</p>}
+    <ManagementPage title="Catálogo" actions={
+      <Link href="/gestion/catalogo/productos/nuevo" className="ui-button inline-flex min-h-11 items-center px-4 text-sm">Nuevo producto</Link>
+    }>
+      <ManagementFeedback error={message || (Boolean(categories.error || products.error) && "No pudimos cargar el catálogo.")}
+        success={Boolean(params.ok) && "Cambio guardado."} />
+      {!categories.error && !products.error && (
+        <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <ManagementSection title="Productos">
+            {products.data.length === 0 ? <p className="text-sm text-muted-foreground">Todavía no hay productos.</p> :
+              <table className="w-full text-start text-sm">
+                <thead className="border-b border-border bg-muted text-muted-foreground">
+                  <tr>
+                    <th scope="col" className="px-3 py-2 text-start font-medium">Nombre</th>
+                    <th scope="col" className="px-3 py-2 text-start font-medium">Estado</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {products.data.map((product) => (
+                    <tr key={product.id}>
+                      <td className="px-3 py-1 [overflow-wrap:anywhere]">
+                        <TextLink href={"/gestion/catalogo/productos/" + product.id}>{product.name}</TextLink>
+                      </td>
+                      <td className="px-3 py-1">
+                        <StatusBadge tone={product.published ? "success" : "neutral"}>{product.published ? "Publicado" : "Borrador"}</StatusBadge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>}
+          </ManagementSection>
+          <ManagementSection title="Categorías">
+            <ManagementDisclosure label="Nueva categoría"><CategoryForm /></ManagementDisclosure>
+            {categories.data.length === 0 && <p className="text-sm text-muted-foreground">Todavía no hay categorías.</p>}
             {categories.data.map((category) => (
-              <details key={category.id} className="grid gap-3">
-                <summary className="min-h-11">{category.name} · {category.published ? "Publicada" : "Borrador"}</summary>
+              <ManagementDisclosure key={category.id} label={category.name}
+                status={<StatusBadge tone={category.published ? "success" : "neutral"}>{category.published ? "Publicada" : "Borrador"}</StatusBadge>}>
                 <CategoryForm category={category} />
-                <div className="mt-3"><DeleteEntry id={category.id} revision={category.revision} name={category.name} kind="category" /></div>
-              </details>
+                <DeleteEntry id={category.id} revision={category.revision} name={category.name} kind="category" />
+              </ManagementDisclosure>
             ))}
-          </section>
-        </>
+          </ManagementSection>
+        </div>
       )}
-    </main>
+    </ManagementPage>
   );
 }

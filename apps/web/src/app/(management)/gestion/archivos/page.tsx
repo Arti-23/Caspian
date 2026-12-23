@@ -1,3 +1,4 @@
+import { ManagementFeedback, ManagementPage, ManagementSection } from "../../_components/management-page";
 import { requireManagementAccess } from "../access";
 import { MediaLibrary } from "./library";
 
@@ -16,10 +17,11 @@ export default async function MediaPage() {
     assets: (links.data ?? []).filter((link) => link.product_id === product.id).map((link) => link.media_id),
   })).filter((product) => product.assets.length > 1);
   return (
-    <main className="mx-auto grid max-w-5xl gap-6 px-6 py-10">
-      <h1 className="text-3xl font-semibold">Archivos</h1>
-      {assets.error || products.error || links.error ? <p role="alert">No pudimos cargar la biblioteca.</p> :
-        <MediaLibrary assets={assets.data ?? []} productMedia={productMedia} />}
-    </main>
+    <ManagementPage title="Archivos">
+      {assets.error || products.error || links.error ? <ManagementFeedback error="No pudimos cargar la biblioteca." /> :
+        <ManagementSection title="Biblioteca de archivos">
+          <MediaLibrary assets={assets.data ?? []} productMedia={productMedia} />
+        </ManagementSection>}
+    </ManagementPage>
   );
 }

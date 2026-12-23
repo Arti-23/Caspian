@@ -72,6 +72,6 @@ La tabla de dependencias y los criterios iniciales de cada issue están en el [b
 ## Configuración a cargo del titular
 
 - **GitHub.** Identificar propietario, repositorio y rama principal. Autenticar la herramienta elegida localmente y comprobar permisos y protecciones al preparar SEC-01 y CI-01.
-- **Codex.** Repetir el turno mínimo con la cuenta de ChatGPT en un sandbox operativo. Elegir `DAILY_TOKEN_BUDGET` después de observar el uso. La operación continua queda pendiente del piloto y su aprobación.
+- **Codex.** Repetir el turno mínimo con la cuenta de ChatGPT en un sandbox operativo. Verificar reporte de uso y parada ante el límite de Codex. La operación continua queda pendiente del piloto y su aprobación.
 - **Supabase.** Para DB-01 en Windows hacen falta el CLI y un motor compatible con Docker. El stack local puede arrancar sin vincular un proyecto remoto. El login y la selección de proyecto corresponden a una integración remota autorizada. [Desarrollo local de Supabase](https://supabase.com/docs/guides/local-development)
 - **Vercel.** Elegir y autenticar la cuenta de desarrollo cuando se autorice una preview. Verificar allí elegibilidad y coste cero. La elección del proveedor y dominio comercial corresponde a REL-01. Gestionar las credenciales en sus herramientas locales. [Plan Hobby de Vercel](https://vercel.com/docs/plans/hobby)

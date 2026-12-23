@@ -1,0 +1,285 @@
+[
+  {
+    "id": "DL-01",
+    "title": "[Design Lab] DL-01 — Inspeccionar arquitectura y foundations",
+    "agent": "frontend_medium",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "medium",
+    "dependencies": [],
+    "body_path": "docs/design/issues/DL-01.md"
+  },
+  {
+    "id": "DL-02",
+    "title": "[Design Lab] DL-02 — Design Playground y routing",
+    "agent": "frontend_high",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "high",
+    "dependencies": [
+      "DL-01"
+    ],
+    "body_path": "docs/design/issues/DL-02.md"
+  },
+  {
+    "id": "DL-03",
+    "title": "[Design Lab] DL-03 — Fixtures y lógica compartida",
+    "agent": "frontend_medium",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "medium",
+    "dependencies": [
+      "DL-01",
+      "DL-02"
+    ],
+    "body_path": "docs/design/issues/DL-03.md"
+  },
+  {
+    "id": "DL-04",
+    "title": "[Design Lab] DL-04 — Motion System foundations",
+    "agent": "frontend_high",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "high",
+    "dependencies": [
+      "DL-01",
+      "DL-02"
+    ],
+    "body_path": "docs/design/issues/DL-04.md"
+  },
+  {
+    "id": "DL-05",
+    "title": "[Design Lab] DL-05 — Skill ui-motion",
+    "agent": "frontend_medium",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "medium",
+    "dependencies": [
+      "DL-04"
+    ],
+    "body_path": "docs/design/issues/DL-05.md"
+  },
+  {
+    "id": "DL-06",
+    "title": "[Design Lab] DL-06 — Skill storefront-ux-ui",
+    "agent": "frontend_medium",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "medium",
+    "dependencies": [
+      "DL-01",
+      "DL-03"
+    ],
+    "body_path": "docs/design/issues/DL-06.md"
+  },
+  {
+    "id": "DL-07",
+    "title": "[Design Lab] DL-07 — Demo E — Playful Minimal",
+    "agent": "creative_ultra",
+    "model": "gpt-6.3-astra",
+    "reasoning_effort": "ultra",
+    "dependencies": [
+      "DL-02",
+      "DL-03",
+      "DL-04",
+      "DL-05",
+      "DL-06"
+    ],
+    "body_path": "docs/design/issues/DL-07.md"
+  },
+  {
+    "id": "DL-08",
+    "title": "[Design Lab] DL-08 — Demo A — Warm Editorial",
+    "agent": "creative_high",
+    "model": "gpt-6.3-astra",
+    "reasoning_effort": "high",
+    "dependencies": [
+      "DL-02",
+      "DL-03",
+      "DL-04",
+      "DL-05",
+      "DL-06",
+      "DL-07"
+    ],
+    "body_path": "docs/design/issues/DL-08.md"
+  },
+  {
+    "id": "DL-09",
+    "title": "[Design Lab] DL-09 — Demo B — Lifestyle Storytelling",
+    "agent": "creative_high",
+    "model": "gpt-6.3-astra",
+    "reasoning_effort": "high",
+    "dependencies": [
+      "DL-02",
+      "DL-03",
+      "DL-04",
+      "DL-05",
+      "DL-06",
+      "DL-07"
+    ],
+    "body_path": "docs/design/issues/DL-09.md"
+  },
+  {
+    "id": "DL-10",
+    "title": "[Design Lab] DL-10 — Demo C — Playful Bento",
+    "agent": "creative_high",
+    "model": "gpt-6.3-astra",
+    "reasoning_effort": "high",
+    "dependencies": [
+      "DL-02",
+      "DL-03",
+      "DL-04",
+      "DL-05",
+      "DL-06",
+      "DL-07"
+    ],
+    "body_path": "docs/design/issues/DL-10.md"
+  },
+  {
+    "id": "DL-11",
+    "title": "[Design Lab] DL-11 — Demo D — Artisan Gallery",
+    "agent": "creative_high",
+    "model": "gpt-6.3-astra",
+    "reasoning_effort": "high",
+    "dependencies": [
+      "DL-02",
+      "DL-03",
+      "DL-04",
+      "DL-05",
+      "DL-06",
+      "DL-07"
+    ],
+    "body_path": "docs/design/issues/DL-11.md"
+  },
+  {
+    "id": "DL-12",
+    "title": "[Design Lab] DL-12 — Demo G — Curated Collections",
+    "agent": "creative_high",
+    "model": "gpt-6.3-astra",
+    "reasoning_effort": "high",
+    "dependencies": [
+      "DL-02",
+      "DL-03",
+      "DL-04",
+      "DL-05",
+      "DL-06",
+      "DL-07"
+    ],
+    "body_path": "docs/design/issues/DL-12.md"
+  },
+  {
+    "id": "DL-13",
+    "title": "[Design Lab] DL-13 — Demo H — Interactive Boutique",
+    "agent": "creative_high",
+    "model": "gpt-6.3-astra",
+    "reasoning_effort": "high",
+    "dependencies": [
+      "DL-02",
+      "DL-03",
+      "DL-04",
+      "DL-05",
+      "DL-06",
+      "DL-07"
+    ],
+    "body_path": "docs/design/issues/DL-13.md"
+  },
+  {
+    "id": "DL-14",
+    "title": "[Design Lab] DL-14 — Revisión funcional de las siete demos",
+    "agent": "quality_reviewer",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "medium",
+    "dependencies": [
+      "DL-07",
+      "DL-08",
+      "DL-09",
+      "DL-10",
+      "DL-11",
+      "DL-12",
+      "DL-13"
+    ],
+    "body_path": "docs/design/issues/DL-14.md"
+  },
+  {
+    "id": "DL-15",
+    "title": "[Design Lab] DL-15 — Responsive y accesibilidad",
+    "agent": "frontend_high",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "high",
+    "dependencies": [
+      "DL-07",
+      "DL-08",
+      "DL-09",
+      "DL-10",
+      "DL-11",
+      "DL-12",
+      "DL-13"
+    ],
+    "body_path": "docs/design/issues/DL-15.md"
+  },
+  {
+    "id": "DL-16",
+    "title": "[Design Lab] DL-16 — Revisión Motion Design",
+    "agent": "frontend_high",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "high",
+    "dependencies": [
+      "DL-07",
+      "DL-08",
+      "DL-09",
+      "DL-10",
+      "DL-11",
+      "DL-12",
+      "DL-13"
+    ],
+    "body_path": "docs/design/issues/DL-16.md"
+  },
+  {
+    "id": "DL-17",
+    "title": "[Design Lab] DL-17 — Revisión visual comparativa",
+    "agent": "creative_ultra",
+    "model": "gpt-6.3-astra",
+    "reasoning_effort": "ultra",
+    "dependencies": [
+      "DL-07",
+      "DL-08",
+      "DL-09",
+      "DL-10",
+      "DL-11",
+      "DL-12",
+      "DL-13"
+    ],
+    "body_path": "docs/design/issues/DL-17.md"
+  },
+  {
+    "id": "DL-18",
+    "title": "[Design Lab] DL-18 — Correcciones de hallazgos",
+    "agent": "frontend_high",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "high",
+    "dependencies": [
+      "DL-14",
+      "DL-15",
+      "DL-16",
+      "DL-17"
+    ],
+    "body_path": "docs/design/issues/DL-18.md"
+  },
+  {
+    "id": "DL-19",
+    "title": "[Design Lab] DL-19 — Completar hub comparativo",
+    "agent": "frontend_medium",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "medium",
+    "dependencies": [
+      "DL-18"
+    ],
+    "body_path": "docs/design/issues/DL-19.md"
+  },
+  {
+    "id": "DL-20",
+    "title": "[Design Lab] DL-20 — Resultados y cierre Phase 1",
+    "agent": "frontend_medium",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "medium",
+    "dependencies": [
+      "DL-18",
+      "DL-19"
+    ],
+    "body_path": "docs/design/issues/DL-20.md"
+  }
+]

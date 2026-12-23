@@ -1,0 +1,44 @@
+/* Two large prints and two swatches. Rotation belongs to the mounts, never to the controls. */
+.hero {
+  display: grid; grid-template-columns: 29% 42% 29%; position: relative;
+  align-items: center; padding-block: clamp(3rem,5.3vw,5.7rem) clamp(3.3rem,5vw,5.2rem);
+}
+.intro { text-align: center; position: relative; z-index: 1; }
+.needle { margin: 0 auto clamp(12px,1.4vw,24px); width: clamp(90px,9.5vw,145px); color: var(--primary); }
+.intro h1 { font-size: clamp(2.1rem,4.78vw,4.8rem); letter-spacing: -.052em; line-height: 1.1; }
+.intro h1 em { color: var(--primary); font-weight: 400; }
+.intro p { font-size: clamp(.95rem,1.29vw,1.2rem); margin: 1.3rem auto 1.9rem; color: var(--muted-foreground); text-wrap: balance; }
+.intro .cta { padding-inline: 1.65rem; gap: 1.6rem; }
+.leftMount, .rightMount { position: relative; aspect-ratio: .86; }
+:is(.leftMount,.rightMount) > div {
+  position: absolute; border: clamp(5px,.65vw,10px) solid var(--card); background: var(--muted);
+  box-shadow: 0 12px 22px rgb(39 31 23 / 12%);
+}
+.leftMount > :first-child { left: 1%; top: 0; width: 85%; height: 93%; rotate: -5deg; }
+.leftMount > :last-child { right: -1%; bottom: -1%; width: 49%; height: 35%; rotate: 7deg; }
+.rightMount > :first-child { right: 1%; bottom: 2%; width: 85%; height: 88%; rotate: 4deg; }
+.rightMount > :last-child { top: -2%; left: 1%; width: 47%; height: 34%; rotate: -7deg; }
+.rightMount > :first-child img { object-position: center 63%; }
+
+@media (max-width: 740px) {
+  .hero { grid-template-columns: 1fr 1fr; gap: 1rem 4%; padding-block: 2rem 3rem; }
+  .leftMount, .rightMount { aspect-ratio: .95; }
+  .leftMount > :first-child { width: 90%; left: 3%; }
+  .rightMount > :first-child { width: 90%; right: 3%; }
+  .leftMount > :last-child, .rightMount > :last-child { width: 52%; height: 39%; }
+  .intro { grid-row: 2; grid-column: 1 / -1; }
+  .intro h1 { font-size: clamp(2.55rem,10.65vw,3.8rem); }
+  .intro p { max-width: 100%; margin: 1rem auto 1.25rem; }
+  .needle { display: none; }
+}
+.intro h1 { font-family: var(--display-font); font-weight: var(--display-weight); }
+.cta {
+  display: inline-flex; align-items: center; min-height: 3rem; border-radius: .25rem;
+  background: var(--primary); color: var(--primary-foreground); font-weight: 650;
+}
+@media (hover: hover) { .cta:hover { background: color-mix(in srgb, var(--primary), var(--accent-decorative) 22%); } }
+.generic { grid-template-columns: minmax(0, 1fr); }
+.custom { grid-template-columns: 1fr 1fr; gap: 1rem; }
+.custom .rightMount { max-height: 28rem; width: min(100%, 24rem); justify-self: center; }
+.custom .rightMount > :only-child { inset: 0; width: 100%; height: 100%; rotate: 2deg; }
+@media (max-width: 640px) { .custom { grid-template-columns: 1fr; } }

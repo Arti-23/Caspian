@@ -1,5 +1,9 @@
 ﻿# Entorno local de ingeniería
 
+## URL pública de la tienda
+
+`SITE_URL` define el origen utilizado para las URL canónicas, el sitemap y los datos estructurados. Configurarlo con el origen público aprobado, por ejemplo `https://tienda.example`, únicamente en el entorno de producción. Sin ese origen, `robots.txt` solicita que no se rastree el entorno y la tienda omite las URL canónicas. Para probar SEO en local, usar el origen y puerto de la Web local.
+
 ## Requisitos
 
 - Windows con PowerShell y Git. Ejecutar los comandos desde la raíz del checkout o del worktree asignado.
@@ -32,6 +36,23 @@ sandbox = "unelevated"
 ## Incidente del 2 de diciembre de 2026
 
 El [registro de arranque local](../BOOTSTRAP-LOCAL.md) recoge un `connect EACCES` al descargar pnpm desde el registro npm, incluso con una caché temporal escribible. En este equipo, la consulta al registro volvió a funcionar después de cambiar el sandbox de Windows de `elevated` a `unelevated`. Se verificó la instalación con la dependencia ya declarada y con la caché existente.
+
+### Ejecución del adaptador en WSL2
+
+La distribución de ejecución necesita `systemd`, un gestor de servicios de usuario activo y `bubblewrap`. El adaptador inicia cada intento en un ámbito de procesos propio y comprueba que quede vacío antes de devolver el resultado. Con bubblewrap oculta los sockets del gestor, los controles de cgroups, los discos de Windows y los procesos externos al ámbito del agente. Activar `systemd` y deshabilitar el lanzamiento de programas de Windows en el `/etc/wsl.conf` de esa distribución, y reiniciar la distribución para aplicar la configuración.
+
+```ini
+[boot]
+systemd=true
+
+[interop]
+enabled=false
+appendWindowsPath=false
+```
+
+El adaptador comprueba también el estado activo de los manejadores `WSLInterop*` en `/proc/sys/fs/binfmt_misc`. En la distribución de prueba de Caspian, la unidad `caspian-disable-windows-interop.service` desactiva los manejadores residuales después de `systemd-binfmt.service`. Comprobar que Ubuntu rechace ejecutar `cmd.exe` antes de correr los agentes.
+
+La sesión de Codex en Ubuntu se autentica con ChatGPT. El checkout debe quedar bajo el directorio personal de Linux. El adaptador limita las escrituras a ese checkout, un directorio temporal por proceso y, si se configura `CODEX_HOME`, un perfil bajo `~/.local/state/caspian-codex`. Los perfiles de los agentes limitan sus herramientas al checkout asignado. Las credenciales de publicación quedan bajo el control del coordinador.
 
 ```powershell
 corepack.cmd pnpm view '@radix-ui/react-dialog@1.3.1' version

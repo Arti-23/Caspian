@@ -34,6 +34,16 @@ test("requiere un único turno completo con contadores válidos", () => {
   }
 });
 
+test("conserva el mensaje final del agente cuando el turno termina correctamente", () => {
+  const stdout = [
+    '{"type":"item.completed","item":{"type":"agent_message","text":"Mensaje transitorio"}}',
+    '{"type":"item.completed","item":{"type":"agent_message","text":"Informe final"}}',
+    completed,
+  ].join("\n");
+  assert.equal(readCodexTurn(stdout, 0).message, "Informe final");
+  assert.equal(readCodexTurn(stdout, 1).message, undefined);
+});
+
 test("un error de ejecución impide confirmar el uso aunque exista un evento de éxito", () => {
   assert.deepEqual(readCodexTurn(completed, 1), { status: "failed" });
   assert.deepEqual(readCodexTurn(completed, null), { status: "failed" });

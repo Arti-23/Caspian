@@ -1,25 +1,42 @@
 import Image from "next/image";
 import Link from "next/link";
+import { Icon } from "./storefront-icons";
+import s from "./storefront-hero.module.css";
 
-export function StorefrontHero({ heading, description, imageId }: {
-  heading: string; description?: string | null; imageId?: string;
+function Needle() {
+  return <svg aria-hidden="true" className={s.needle} fill="none" stroke="currentColor" strokeWidth="1.65"
+    strokeLinecap="round" viewBox="0 0 136 47">
+    <path d="M3 30C20 38 40 7 51 17c13 12-11 20-7 8 4-11 25 29 45 6 6-7 6-18 13-20" />
+    <path d="M56 43 100 8c8-6 12 0 5 5L56 43Z" />
+    <path d="M101 11c10-3 20 11 32 4" />
+  </svg>;
+}
+
+function Print({ src, alt }: { src: string; alt: string }) {
+  return <div><Image src={src} alt={alt} fill unoptimized loading="eager" className="object-cover"
+    sizes="(max-width: 740px) 45vw, 28vw" /></div>;
+}
+
+export function StorefrontHero({ heading, description, imageId, caspian }: {
+  heading: string; description?: string | null; imageId?: string; caspian: boolean;
 }) {
-  return (
-    <section className="relative isolate grid min-w-0 items-center overflow-hidden rounded-overlay border border-border bg-muted shadow-raised md:min-h-[25rem] md:p-8 lg:min-h-[31rem] lg:p-12">
-      {imageId && <Image src={"/media/" + imageId} alt="" fill unoptimized preload
-        sizes="(max-width: 1279px) 100vw, 1200px"
-        className="-z-10 object-cover object-[58%_center] md:object-right" />}
-      <div className={imageId
-        ? "mt-48 grid min-w-0 max-w-[29rem] justify-items-start gap-4 bg-card p-6 sm:mt-72 sm:p-8 md:mt-0 md:rounded-card lg:p-10"
-        : "grid min-w-0 max-w-[35rem] justify-items-start gap-4 p-6 sm:p-10"}>
-        <h1 className="theme-heading max-w-[15ch] text-4xl leading-[1.1] tracking-tight [overflow-wrap:anywhere] sm:text-5xl lg:text-6xl">
-          {heading}
-        </h1>
-        {description && <p className="max-w-[42ch] whitespace-pre-line text-muted-foreground [overflow-wrap:anywhere]">{description}</p>}
-        <Link href="/catalogo" className="ui-button inline-flex min-h-11 items-center gap-3 px-5 py-2.5">
-          Explorar catálogo <span aria-hidden="true">→</span>
-        </Link>
-      </div>
-    </section>
-  );
+  const collage = caspian && !imageId;
+  return <section className={[s.hero, imageId ? s.custom : collage ? "" : s.generic].join(" ")} aria-labelledby="storefront-hero">
+    {collage && <div className={s.leftMount}>
+      <Print src="/storefront/bolsas.webp" alt="Bolsa Cuadritos al hombro" />
+      <Print src="/storefront/rayitas-detalle.webp" alt="Lona amarilla a rayas azules" />
+    </div>}
+    <div className={s.intro}>
+      {caspian && <Needle />}
+      <h1 id="storefront-hero">{collage ? <>Hecho a mano,<br /><em>para llevar.</em></> : heading}</h1>
+      {(description || collage) && <p>{description || "Cartucheras, neceseres y bolsas de tela."}</p>}
+      <Link href="/catalogo" className={s.cta}>Ver catálogo <Icon name="arrow" /></Link>
+    </div>
+    {(imageId || collage) && <div className={s.rightMount}>
+      {imageId ? <Print src={"/media/" + imageId} alt="" /> : <>
+        <Print src="/storefront/neceseres.webp" alt="Neceser Arcilla junto al espejo" />
+        <Print src="/storefront/reticula-detalle.webp" alt="Bordado sobre algodón crudo" />
+      </>}
+    </div>}
+  </section>;
 }

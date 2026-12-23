@@ -15,7 +15,7 @@ export type CartLine = CartProduct & { quantity: number };
 
 type Cart = {
   lines: CartLine[];
-  add: (product: CartProduct) => boolean;
+  add: (product: CartProduct, quantity?: number) => boolean;
   setQuantity: (variantId: string, quantity: number) => void;
   remove: (variantId: string) => void;
   acceptQuote: (lines: CartLine[]) => CartLine[];
@@ -30,11 +30,12 @@ export const lineSavings = ({ originalUnitPriceCents, unitPriceCents, quantity }
 export function createCart(storage?: StateStorage) {
   return createStore<Cart>()(persist((set, get) => ({
     lines: [],
-    add: (product) => {
+    add: (product, quantity = 1) => {
+      if (!Number.isSafeInteger(quantity) || quantity < 1) return false;
       const current = get().lines;
       const index = current.findIndex((line) => line.variantId === product.variantId);
       const lines = [...current];
-      const line = { ...product, quantity: (current[index]?.quantity ?? 0) + 1 };
+      const line = { ...product, quantity: (current[index]?.quantity ?? 0) + quantity };
       if (index === -1) lines.push(line);
       else lines[index] = line;
       if (!Number.isSafeInteger(line.quantity) || !Number.isSafeInteger(estimatedTotal(lines))) return false;

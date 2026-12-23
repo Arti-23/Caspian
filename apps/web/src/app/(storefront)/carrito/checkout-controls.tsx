@@ -60,11 +60,15 @@ export function CheckoutControls({ lines, onEmpty }: { lines: CartLine[]; onEmpt
   }
 
   if (result?.status === "ready") {
+    const message = new URL(result.url).searchParams.get("text");
     return (
       <div className="grid gap-3">
-        <p role="status" className="sr-only">El carrito está listo para abrir WhatsApp.</p>
+        <p role="status" className="font-semibold">Vista previa de WhatsApp</p>
+        {message && <p className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-control bg-muted p-3 text-sm"
+          tabIndex={0} aria-label="Mensaje del pedido">{message}</p>}
         <a href={result.url} className="ui-button inline-flex min-h-11 items-center justify-center px-4 py-2"
           target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a>
+        <Button variant="secondary" onClick={() => setCurrent(undefined)}>Volver al carrito</Button>
       </div>
     );
   }
@@ -73,7 +77,7 @@ export function CheckoutControls({ lines, onEmpty }: { lines: CartLine[]; onEmpt
     <div className="grid gap-3">
       {result?.status === "error" && <p role="status">{result.message}</p>}
       <Button disabled={pending} onClick={() => check(lines)}>
-        {pending ? "Revisando carrito…" : "Realizar pedido por WhatsApp"}
+        {pending ? "Revisando carrito…" : "Vista previa de WhatsApp"}
       </Button>
     </div>
   );

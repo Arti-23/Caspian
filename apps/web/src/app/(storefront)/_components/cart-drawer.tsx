@@ -1,9 +1,14 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { useCart } from "../../../shared/cart/use-cart";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { DialogClose, DialogContent, DialogRoot } from "../../../shared/ui/dialog";
 import { CartContents } from "../carrito/cart-contents";
+
+const OpenCart = createContext<(() => void) | null>(null);
+
+export function useOpenCart() {
+  return useContext(OpenCart);
+}
 
 export function CartDrawer({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -13,12 +18,10 @@ export function CartDrawer({ children }: { children: ReactNode }) {
     setOpen(next);
     if (!next) setCheckoutSession((session) => session + 1);
   }
-  const count = useCart((cart) => cart.lines.reduce((sum, line) => sum + line.quantity, 0));
-
   return (
     <DialogRoot open={open} onOpenChange={changeOpen}>
-      {children}
-      <DialogContent placement="right" title="Tu carrito" description={`${count} ${count === 1 ? "producto" : "productos"}`}
+      <OpenCart.Provider value={() => changeOpen(true)}>{children}</OpenCart.Provider>
+      <DialogContent placement="right" title="Tu carrito" className="bg-background! sm:max-w-120!"
         dismissOnOutside initialFocus="title"
         headerAction={<DialogClose variant="secondary" className="shrink-0 rounded-full! px-0 text-2xl leading-none"
           aria-label="Cerrar carrito">×</DialogClose>}>

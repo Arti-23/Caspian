@@ -1,0 +1,82 @@
+.store {
+  --gap: clamp(.85rem, 1.6vw, 1.65rem);
+  --edge: .4rem;
+  max-width: 103rem;
+  min-height: 100dvh;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4.5vw, 5.5rem);
+}
+.store h1, .store h2, .store h3 { font-family: var(--display-font); }
+.store h2 { font-size: clamp(1.8rem, 3vw, 3rem); line-height: 1.2; letter-spacing: -.035em; }
+.store :is(a, button, select, input) { -webkit-tap-highlight-color: transparent; }
+.store :is(a, button, select):focus-visible { outline: 2px solid var(--accent-decorative); outline-offset: 3px; }
+.masthead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: .75rem;
+  min-height: 5.25rem;
+  border-bottom: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; justify-self: start; gap: clamp(.55rem, 1vw, .9rem); min-height: 44px; min-width: 0; }
+.wordmark { position: relative; display: block; width: clamp(9rem, 16vw, 13.25rem); aspect-ratio: 3.45; overflow: hidden; }
+.wordmark img {
+  position: absolute;
+  inset: -35% auto auto -9%;
+  width: 117.65%;
+  height: auto;
+  max-width: none;
+  mix-blend-mode: multiply;
+  clip-path: polygon(7% 8%, 95% 8%, 95% 28.6%, 49% 28.6%, 39% 30%, 34% 34%, 23% 34%, 22% 30.4%, 7% 30.4%);
+}
+.brandIcon { width: clamp(2.5rem, 4.05vw, 3.9rem); height: auto; flex: none; }
+.navLink { display: flex; align-items: center; min-height: 44px; font-size: .95rem; font-weight: 510; }
+.navLink[aria-current] { color: var(--primary-active); }
+.cartButton { justify-self: end; }
+.footer {
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+  margin-top: clamp(4rem, 7vw, 7rem); padding-block: 1.25rem; border-top: 1px solid var(--border);
+}
+.footer img { width: 6rem; mix-blend-mode: multiply; }
+.sectionHead { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
+.sectionHead a { display: inline-flex; align-items: center; gap: .55rem; text-decoration: underline; text-underline-offset: .3em; }
+.featured { margin-top: clamp(2.5rem, 5vw, 5rem); }
+.page { padding-top: 1.6rem; }
+.trail { display: flex; flex-wrap: wrap; gap: .65rem; margin-bottom: 2rem; color: var(--muted-foreground); font-size: .9rem; }
+.trail a { text-decoration: underline; text-underline-offset: .2em; }
+.title { font-family: var(--display-font); font-size: clamp(2.35rem, 4.3vw, 4.6rem); line-height: 1.1; letter-spacing: -.045em; }
+.toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem;
+  border-block: 1px solid var(--border); padding-block: .55rem;
+}
+.categoryButtons { display: flex; flex-wrap: wrap; gap: .45rem; }
+.categoryButtons a {
+  display: inline-flex; align-items: center; min-height: 44px; padding-inline: 1rem;
+  border: 1px solid var(--input); border-radius: var(--control-radius);
+}
+.categoryButtons a[aria-current] { font-weight: 650; }
+.toolbar select { min-height: 44px; }
+.search { display: flex; min-width: min(21rem, 100%); border-bottom: 1px solid var(--input); }
+.search:focus-within { border-bottom-color: var(--accent-decorative); box-shadow: inset 0 -1px var(--accent-decorative); }
+.search input { flex: 1; min-width: 0; padding-inline: .25rem; outline: none; }
+.search input::-webkit-search-cancel-button { appearance: none; }
+.search :is(label, button) { display: grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; color: var(--muted-foreground); }
+.resultLine { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.25rem; margin: 1rem 0 2.25rem; font-size: .9rem; color: var(--muted-foreground); }
+.resultLine a { text-decoration: underline; text-underline-offset: .25em; color: var(--primary); }
+.empty { display: grid; justify-items: center; gap: .8rem; text-align: center; padding-block: 3rem; }
+.pagination { display: flex; gap: 1rem; justify-content: center; align-items: center; margin-top: 1rem; }
+.pagination a { text-decoration: underline; text-underline-offset: .25em; }
+@media (hover: hover) {
+  .navLink:hover { box-shadow: 0 2px 0 var(--accent-decorative); }
+  .categoryButtons a:hover { border-bottom-color: var(--accent-decorative); }
+}
+@media (max-width: 900px) {
+  .brandIcon { display: none; }
+  .wordmark { width: clamp(7rem, 33vw, 10.5rem); }
+}
+@media (max-width: 640px) {
+  .masthead { min-height: 4.5rem; grid-template-columns: minmax(0, 1fr) auto auto; }
+  .sectionHead { flex-wrap: wrap; }
+  .search { width: 100%; }
+  .categoryButtons a { padding-inline: .8rem; }
+}

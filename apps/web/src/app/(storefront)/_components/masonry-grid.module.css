@@ -1,0 +1,10 @@
+.masonry[data-packed="true"] {
+  position: relative;
+  align-items: start;
+  grid-auto-rows: 4px;
+  row-gap: 0;
+}
+.masonry[data-packed="true"] > article {
+  grid-row-end: span var(--piece-rows, 1);
+  padding-bottom: var(--masonry-gap, 2rem);
+}

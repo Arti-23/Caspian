@@ -1,0 +1,60 @@
+import type { ReactNode } from "react";
+import { Alert } from "../../../shared/ui/alert";
+
+export function ManagementPage({ title, description, back, actions, children }: {
+  title: string;
+  description?: string;
+  back?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  return <main className="mx-auto grid w-full max-w-6xl min-w-0 gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+    <header className="grid gap-3 border-b border-border pb-4">
+      {back && <div className="text-sm">{back}</div>}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="grid min-w-0 gap-1">
+          <h1 className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-3xl">{title}</h1>
+          {description && <p className="max-w-prose text-sm text-muted-foreground">{description}</p>}
+        </div>
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      </div>
+    </header>
+    {children}
+  </main>;
+}
+
+export function ManagementSection({ title, description, actions, children }: {
+  title: string;
+  description?: string;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  return <section aria-label={title} className="min-w-0 rounded-card border border-border bg-card text-card-foreground">
+    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
+      <div className="grid gap-1">
+        <h2 className="font-semibold">{title}</h2>
+        {description && <p className="max-w-prose text-sm text-muted-foreground">{description}</p>}
+      </div>
+      {actions}
+    </header>
+    <div className="grid gap-3 p-4 sm:p-5">{children}</div>
+  </section>;
+}
+
+export function ManagementDisclosure({ label, status, children }: { label: string; status?: ReactNode; children: ReactNode }) {
+  return <details className="group rounded-control border border-border">
+    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-3 py-2 text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+      <span aria-hidden="true" className="shrink-0 text-muted-foreground group-open:rotate-90">›</span>
+      <span className="min-w-0 grow [overflow-wrap:anywhere]">{label}</span>
+      {status}
+    </summary>
+    <div className="grid gap-3 border-t border-border p-3">{children}</div>
+  </details>;
+}
+
+export function ManagementFeedback({ error, success }: { error?: string | false; success?: string | false }) {
+  return <>
+    {error && <Alert tone="danger" role="alert" className="text-sm">{error}</Alert>}
+    {success && <Alert tone="success" role="status" className="text-sm">{success}</Alert>}
+  </>;
+}

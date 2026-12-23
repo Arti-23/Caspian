@@ -40,6 +40,7 @@ export async function runRoutedCodex(
   const sandbox = task === "implementation" ? "workspace-write" : "read-only";
   const result = await (options.run ?? runCodexProcess)({
     ...process,
+    readOnlyCheckout: sandbox === "read-only",
     args: [
       "-a", "never", "exec", "--model", selection.model,
       "-c", 'model_reasoning_effort="' + selection.effort + '"',

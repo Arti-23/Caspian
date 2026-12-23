@@ -10,6 +10,7 @@ export type CodexInvocation = {
   executable: string;
   args: readonly string[];
   cwd: string;
+  readOnlyCheckout?: boolean;
   timeoutMs: number;
   signal?: AbortSignal;
 };

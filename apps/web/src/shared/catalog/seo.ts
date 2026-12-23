@@ -19,7 +19,7 @@ export function catalogProductPath(slug: string): string | undefined {
 export const privateMetadata = { robots: { index: false, follow: false } };
 
 export function productStructuredData(product: {
-  name: string; description: string; variants: PublicVariant[];
+  name: string; description: string; variants: readonly PublicVariant[];
 }, url: URL, image?: URL) {
   return {
     "@context": "https://schema.org",

@@ -1,0 +1,145 @@
+.section { margin-block: clamp(1rem, 2.6vw, 2.5rem) clamp(3rem, 6vw, 5.75rem); }
+
+.panels {
+  display: flex;
+  flex-direction: column;
+  gap: .4rem;
+  margin-top: 1.4rem;
+  --expand-duration: 780ms;
+  --expand-ease: cubic-bezier(.45, 0, .28, 1);
+}
+
+.panel {
+  position: relative;
+  isolation: isolate;
+  flex: 0 0 5.25rem;
+  min-inline-size: 0;
+  overflow: hidden;
+  border-radius: .45rem;
+  background: var(--muted);
+  color: #fffaf4;
+}
+
+.panel[data-expanded="true"] { flex-basis: clamp(16rem, 38svh, 23rem); }
+.image { object-fit: cover; object-position: center 56%; }
+
+.shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgb(39 25 22 / 84%), rgb(39 25 22 / 44%) 45%, rgb(39 25 22 / 7%) 80%);
+}
+
+.content {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: .65rem clamp(1rem, 2.3vw, 2rem) clamp(.65rem, 2vw, 1.55rem);
+}
+
+.trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .55rem;
+  inline-size: 100%;
+  min-block-size: 44px;
+  text-align: left;
+  font: 500 clamp(1.55rem, 3vw, 2.55rem)/1.08 var(--display-font);
+  overflow-wrap: anywhere;
+}
+
+.trigger::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.indicator {
+  flex: none;
+  width: .62rem;
+  height: .62rem;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  rotate: 45deg;
+}
+
+.panel[data-expanded="true"] .indicator { rotate: 225deg; }
+
+.details {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.panel[data-expanded="true"] .details { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
+.detailsInner { min-block-size: 0; overflow: hidden; }
+.details p { max-inline-size: 28ch; padding-top: .35rem; line-height: 1.42; }
+
+.cta {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: .8rem;
+  min-block-size: 44px;
+  margin-top: .9rem;
+  padding: .35rem .95rem;
+  border-radius: .18rem;
+  background: var(--background);
+  color: var(--primary-active);
+  font-size: .875rem;
+  font-weight: 650;
+}
+
+.panel button.trigger:focus-visible, .panel a.cta:focus-visible {
+  outline: 2px solid #f9dad9;
+  outline-offset: -2px;
+  box-shadow: none;
+}
+.panel a.cta:focus-visible { outline-color: var(--primary-active); }
+
+@media (min-width: 52rem) and (hover: hover) and (pointer: fine) {
+  .panels:not([data-touch="true"]) {
+    flex-direction: row;
+    block-size: clamp(350px, 50vh, 550px);
+    overflow-x: auto;
+  }
+  .panels:not([data-touch="true"]) .panel { flex: 1 0 0; min-inline-size: 9rem; }
+  .panels:not([data-touch="true"]) .panel[data-expanded="true"] { flex: 2.1 0 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .panel { transition: flex-grow var(--expand-duration) var(--expand-ease), flex-basis var(--expand-duration) var(--expand-ease); }
+  .image { transition: transform var(--expand-duration) var(--expand-ease); }
+  .indicator { transition: rotate 350ms var(--expand-ease); }
+  .details {
+    transition:
+      grid-template-rows 520ms var(--expand-ease),
+      opacity 280ms var(--expand-ease),
+      visibility 0s 280ms;
+  }
+  .detailsInner {
+    translate: 0 .35rem;
+    transition: translate 440ms var(--expand-ease);
+  }
+  .panel[data-expanded="true"] .image { transform: scale(1.025); }
+  .panel[data-expanded="true"] .details { transition-delay: 100ms, 145ms, 0ms; }
+  .panel[data-expanded="true"] .detailsInner { translate: none; transition-delay: 120ms; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panels .panel {
+    transition: flex-grow 420ms var(--expand-ease), flex-basis 420ms var(--expand-ease);
+  }
+  .panels .details {
+    transition: grid-template-rows 280ms var(--expand-ease), opacity 200ms ease-out, visibility 0s 200ms;
+  }
+  .panel[data-expanded="true"] .details { transition-delay: 45ms, 75ms, 0s; }
+}
+
+@media (min-width: 52rem) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: reduce) {
+  .panels:not([data-touch="true"]) .panel[data-expanded="true"] { flex-grow: 1.7; }
+}

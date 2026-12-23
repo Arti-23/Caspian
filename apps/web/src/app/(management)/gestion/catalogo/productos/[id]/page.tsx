@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { uuidPattern } from "../../../../../../shared/catalog/management-form";
 import { TextLink } from "../../../../../../shared/ui/text-link";
 import { Button } from "../../../../../../shared/ui/button";
+import { StatusBadge } from "../../../../../../shared/ui/status-badge";
+import { ManagementFeedback, ManagementPage, ManagementSection } from "../../../../_components/management-page";
 import { requireManagementAccess } from "../../../access";
 import { duplicateProduct } from "../../actions";
 import { DeleteEntry } from "../../delete-entry";
@@ -34,20 +36,25 @@ export default async function ProductPage({ params, searchParams }: {
     if (!assets.has(id)) assets.set(id, { id, alt_text: "Archivo asociado", kind: null });
   }
   return (
-    <main className="mx-auto grid max-w-3xl gap-6 px-6 py-10">
-      <TextLink href="/gestion/catalogo">Volver al catálogo</TextLink>
-      <h1 className="text-3xl font-semibold">{product?.data?.name ?? "Nuevo producto"}</h1>
-      {duplicado === "1" && <p role="status">Copia guardada como borrador.</p>}
-      {archivos === "ok" && <p role="status">Archivos asociados.</p>}
-      {archivos === "error" && <p role="alert">No pudimos asociar los archivos. Volvé a intentar con el producto actualizado.</p>}
-      {failed ? <p role="alert">No pudimos cargar el producto.</p> : (
+    <ManagementPage title={product?.data?.name ?? "Nuevo producto"} back={<TextLink href="/gestion/catalogo">Volver al catálogo</TextLink>}
+      actions={product?.data && <StatusBadge tone={product.data.published ? "success" : "neutral"}>
+        {product.data.published ? "Publicado" : "Borrador"}
+      </StatusBadge>}>
+      <ManagementFeedback success={duplicado === "1" && "Copia guardada como borrador."} />
+      <ManagementFeedback success={archivos === "ok" && "Archivos asociados."}
+        error={archivos === "error" && "No pudimos asociar los archivos. Volvé a intentar con el producto actualizado."} />
+      {failed ? <ManagementFeedback error="No pudimos cargar el producto." /> : (
         <>
-          <ProductEditor product={product?.data ?? undefined} categories={categories.data ?? []}
-            initialVariants={product?.data?.variants ?? []}
-            categoryIds={(product?.data?.product_categories ?? []).map((link) => link.category_id)} />
+          <ManagementSection title="Datos y variantes">
+            <ProductEditor product={product?.data ?? undefined} categories={categories.data ?? []}
+              initialVariants={product?.data?.variants ?? []}
+              categoryIds={(product?.data?.product_categories ?? []).map((link) => link.category_id)} />
+          </ManagementSection>
           {product?.data && (
-            <ProductMediaForm key={product.data.id + ":" + product.data.revision} id={product.data.id}
-              revision={product.data.revision} assets={[...assets.values()]} attached={[...attached]} />
+            <ManagementSection title="Archivos asociados">
+              <ProductMediaForm key={product.data.id + ":" + product.data.revision} id={product.data.id}
+                revision={product.data.revision} assets={[...assets.values()]} attached={[...attached]} />
+            </ManagementSection>
           )}
           {product?.data && (
             <div className="flex flex-wrap gap-3">
@@ -62,6 +69,6 @@ export default async function ProductPage({ params, searchParams }: {
           )}
         </>
       )}
-    </main>
+    </ManagementPage>
   );
 }

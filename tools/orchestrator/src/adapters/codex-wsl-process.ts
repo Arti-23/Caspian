@@ -53,7 +53,7 @@ function systemctl(args: string[]): Promise<string | null> {
   });
 }
 
-async function emptyScope(unit: string): Promise<boolean> {
+export async function emptyScope(unit: string): Promise<boolean> {
   await systemctl(["stop", unit]);
   const state = await systemctl(["show", "--property=ActiveState", "--property=ControlGroup", unit]);
   const empty = state !== null &&
@@ -102,7 +102,7 @@ export function runWslCodexProcess(invocation: CodexInvocation): Promise<Process
       "--",
       "/usr/bin/env", "-i", ...environment, "/usr/bin/bwrap",
       "--ro-bind", "/", "/",
-      "--bind", checkout, checkout,
+      invocation.readOnlyCheckout ? "--ro-bind" : "--bind", checkout, checkout,
       ...(stateDirectory ? ["--bind", stateDirectory, stateDirectory] : []),
       "--tmpfs", "/tmp",
       "--tmpfs", "/run",

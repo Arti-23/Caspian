@@ -1,4 +1,5 @@
 import { TextLink } from "../../../../../shared/ui/text-link";
+import { ManagementDisclosure, ManagementFeedback, ManagementPage, ManagementSection } from "../../../_components/management-page";
 import { requireManagementAccess } from "../../access";
 import { PlacementForm, type CategoryPlacement, type Placement } from "./placement-form";
 
@@ -15,41 +16,34 @@ export default async function HomepageSettings({ searchParams }: { searchParams:
     client.from("media_assets").select("id,alt_text").eq("kind", "image").eq("deleting", false).order("created_at", { ascending: false }),
   ]);
   return (
-    <main className="mx-auto grid max-w-4xl gap-6 px-5 py-8 sm:px-8">
-      <header className="grid gap-3">
-        <TextLink href="/gestion/ajustes" className="w-fit">Volver a Ajustes</TextLink>
-        <h1 className="text-3xl font-semibold">Contenido de portada</h1>
-        <p>Las posiciones más bajas aparecen primero. Dejá la posición vacía para retirar un elemento de portada. Solo aparecen elementos publicados.</p>
-      </header>
-      {params.ok && <p role="status">Portada guardada.</p>}
-      {params.error && <p role="alert">{params.error === "datos"
-        ? "Revisá la posición y elegí una imagen para mostrar la categoría."
-        : "No pudimos guardar la portada."}</p>}
-      {categories.error || products.error || images.error ? <p role="alert">No pudimos cargar el contenido de portada.</p> : (
+    <ManagementPage title="Contenido de portada" back={<TextLink href="/gestion/ajustes">Volver a Ajustes</TextLink>}
+      description="Las posiciones más bajas aparecen primero. Dejá la posición vacía para retirar un elemento. Solo aparecen elementos publicados.">
+      <ManagementFeedback success={Boolean(params.ok) && "Portada guardada."}
+        error={Boolean(params.error) && (params.error === "datos"
+          ? "Revisá la posición y elegí una imagen para mostrar la categoría." : "No pudimos guardar la portada.")} />
+      {categories.error || products.error || images.error ? <ManagementFeedback error="No pudimos cargar el contenido de portada." /> : (
         <>
-          <section className="grid gap-3" aria-labelledby="manage-home-categories">
-            <h2 id="manage-home-categories" className="text-xl font-semibold">Categorías principales</h2>
-            <p className="text-sm">Elegí una imagen para cada categoría que muestres. Al retirar una categoría, la imagen sigue disponible en la biblioteca.</p>
+          <ManagementSection title="Categorías principales"
+            description="Elegí una imagen para cada categoría que muestres. Al retirar una categoría, la imagen sigue en la biblioteca.">
             {categories.data.length === 0 && <p>Publicá una categoría para agregarla a la portada.</p>}
             {(categories.data as CategoryPlacement[]).map((category) => (
-              <details key={category.id} className="rounded-card border border-border px-4">
-                <summary className="min-h-11 content-center">{category.name} · {category.published ? category.home_position ?? "Sin mostrar" : "Borrador"}</summary>
+              <ManagementDisclosure key={category.id} label={category.name}
+                status={category.published ? category.home_position ?? "Sin mostrar" : "Borrador"}>
                 <PlacementForm key={category.home_media_id ?? "empty"} item={category} categoryImages={images.data} />
-              </details>
+              </ManagementDisclosure>
             ))}
-          </section>
-          <section className="grid gap-3" aria-labelledby="manage-home-products">
-            <h2 id="manage-home-products" className="text-xl font-semibold">Productos destacados</h2>
+          </ManagementSection>
+          <ManagementSection title="Productos destacados">
             {products.data.length === 0 && <p>Publicá un producto para destacarlo.</p>}
             {(products.data as Placement[]).map((product) => (
-              <details key={product.id} className="rounded-card border border-border px-4">
-                <summary className="min-h-11 content-center">{product.name} · {product.published ? product.home_position ?? "Sin destacar" : "Borrador"}</summary>
+              <ManagementDisclosure key={product.id} label={product.name}
+                status={product.published ? product.home_position ?? "Sin destacar" : "Borrador"}>
                 <PlacementForm item={product} />
-              </details>
+              </ManagementDisclosure>
             ))}
-          </section>
+          </ManagementSection>
         </>
       )}
-    </main>
+    </ManagementPage>
   );
 }

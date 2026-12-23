@@ -84,9 +84,9 @@ export function MediaLibrary({ assets, productMedia }: { assets: Asset[]; produc
         <Button type="submit" disabled={pending}>Cargar archivo</Button>
       </form>
       <p role="status" aria-live="polite">{message}</p>
-      <ul className="grid gap-4 sm:grid-cols-2">
+      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {assets.map((asset) => (
-          <li key={asset.id} className="grid content-start gap-2">
+          <li key={asset.id} className="grid min-w-0 content-start gap-2 rounded-control border border-border p-3">
             {asset.deleting ? <p>Borrado pendiente</p> : asset.kind === "video" ? (
               <video controls preload="metadata" src={"/gestion/media/" + asset.id} className="w-full" />
             ) : (

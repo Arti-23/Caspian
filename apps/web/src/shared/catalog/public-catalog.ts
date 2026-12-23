@@ -1,10 +1,12 @@
 import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
+import { cache } from "react";
 import { supabaseConfig } from "../supabase/config";
 import type { catalogFilters } from "./public-filters";
+import type { StorefrontMedia, StorefrontProduct } from "./storefront-products";
 
-export type PublicCatalogEntry = {
+type PublicCatalogEntry = {
   id: string;
   slug: string;
   name: string;
@@ -22,9 +24,40 @@ function publicCatalogClient() {
   });
 }
 
+export const loadPublicProduct = cache(async (slug: string) => {
+  const client = publicCatalogClient();
+  if (!client) {
+    if (process.env.NODE_ENV !== "development") return undefined;
+    const { sampleProducts } = await import("./storefront-sample");
+    return sampleProducts.find((product) => product.slug === slug) ?? null;
+  }
+  const { data, error } = await client.rpc("catalog_product", { product_slug: slug });
+  return error ? undefined : data as StorefrontProduct | null;
+});
+
+export type CatalogItem = StorefrontProduct & { listedPrice?: number; listedAvailable?: boolean };
+
+async function collectionItems(entries: PublicCatalogEntry[]) {
+  const products = await Promise.all(entries.map(async (entry): Promise<CatalogItem | null> => {
+    const product = await loadPublicProduct(entry.slug);
+    if (product !== undefined) return product;
+    return {
+      id: entry.id, slug: entry.slug, name: entry.name, description: entry.description, variants: [],
+      listedPrice: entry.price_cents, listedAvailable: entry.available,
+      media: entry.image_id ? [{ id: entry.image_id, kind: "image", alt_text: entry.image_alt ?? "" }] : [],
+    };
+  }));
+  return products.filter((product) => product !== null);
+}
+
 export async function loadPublicCatalog(filters: ReturnType<typeof catalogFilters>) {
   const client = publicCatalogClient();
-  if (!client) return { entries: [], categories: [], unavailable: true };
+  if (!client) {
+    if (process.env.NODE_ENV !== "development") return { entries: [], categories: [], unavailable: true, hasMore: false };
+    const { filterSampleProducts, sampleCategories } = await import("./storefront-sample");
+    const result = filterSampleProducts(filters);
+    return { entries: result.slice(0, 24) as CatalogItem[], categories: sampleCategories, unavailable: false, hasMore: result.length > 24 };
+  }
   const [products, categories] = await Promise.all([
     client.rpc("catalog_page", {
       search_text: filters.query, category_slug: filters.category, only_available: filters.available,
@@ -32,18 +65,28 @@ export async function loadPublicCatalog(filters: ReturnType<typeof catalogFilter
     }),
     client.from("categories").select("slug,name").eq("published", true).order("name"),
   ]);
+  const entries = (products.data ?? []) as PublicCatalogEntry[];
   return {
-    entries: (products.data ?? []) as PublicCatalogEntry[],
+    entries: await collectionItems(entries.slice(0, 24)),
+    hasMore: entries.length > 24,
     categories: (categories.data ?? []) as { slug: string; name: string }[],
     unavailable: Boolean(products.error || categories.error),
   };
 }
 
-type HomeCategory = { slug: string; name: string; image: { id: string; alt_text: string } };
+type HomeCategory = { slug: string; name: string; image: Pick<StorefrontMedia, "id" | "alt_text" | "src"> };
 
 export async function loadHomepageSections() {
   const client = publicCatalogClient();
-  if (!client) return { categories: [], products: [], unavailable: true };
+  if (!client) {
+    if (process.env.NODE_ENV !== "development") return { categories: [], products: [], unavailable: true };
+    const { sampleCategories, sampleProducts } = await import("./storefront-sample");
+    return {
+      categories: sampleCategories.map((category): HomeCategory => ({ ...category, image: { ...category.image, id: category.slug } })),
+      products: sampleProducts.slice(0, 3),
+      unavailable: false,
+    };
+  }
 
   const [categories, products] = await Promise.all([
     client.from("categories").select("slug,name,image:media_assets!categories_home_media_id_fkey!inner(id,alt_text)")
@@ -52,7 +95,7 @@ export async function loadHomepageSections() {
   ]);
   return {
     categories: (categories.data ?? []) as unknown as HomeCategory[],
-    products: (products.data ?? []) as PublicCatalogEntry[],
+    products: await collectionItems((products.data ?? []) as PublicCatalogEntry[]),
     unavailable: Boolean(categories.error || products.error),
   };
 }

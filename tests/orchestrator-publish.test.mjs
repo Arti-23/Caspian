@@ -7,7 +7,7 @@ import { openExecutionStore } from "../tools/orchestrator/src/state/executions.t
 test("la publicación protegida exige el SHA aprobado, la base vigente, la revisión y los checks", async () => {
   const store = openExecutionStore(":memory:");
   try {
-    const repository = "arti-23/caspian-automation-sandbox";
+    let repository = "arti-23/caspian-automation-sandbox";
     const base = "a".repeat(40);
     const sha = "b".repeat(40);
     const id = "publish-test";
@@ -70,6 +70,21 @@ test("la publicación protegida exige el SHA aprobado, la base vigente, la revis
     currentBase = base;
     assert.equal(await publishCheckedAttempt(options), sha);
     assert.equal(tokenRequests, 1);
+    const sandboxRepository = repository;
+    repository = "arti-23/caspian";
+    const caspian = {
+      ...options,
+      humanApproval: undefined,
+      worktrees: { ...options.worktrees, repository },
+      independentReview: { ...options.independentReview, repository },
+    };
+    await assert.rejects(publishCheckedAttempt({ ...caspian, independentReview: undefined }), /denied/u);
+    await assert.rejects(publishCheckedAttempt({
+      ...caspian, independentReview: { ...caspian.independentReview, sha: "c".repeat(40) },
+    }), /denied/u);
+    await assert.rejects(publishCheckedAttempt({ ...caspian, classify: async () => "unknown" }), /denied/u);
+    assert.equal(await publishCheckedAttempt(caspian), sha);
+    repository = sandboxRepository;
     expireDuringToken = true;
     await assert.rejects(publishCheckedAttempt(options), /authorization expired/u);
     clock = 3;

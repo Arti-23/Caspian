@@ -4,11 +4,12 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { readCodexTurn } from "../tools/orchestrator/src/adapters/codex-events.ts";
 import { createGithubBacklog } from "../tools/orchestrator/src/adapters/github-backlog.ts";
 import { createGitWorktrees } from "../tools/orchestrator/src/adapters/git-worktrees.ts";
 import { dispatchReady } from "../tools/orchestrator/src/scheduler/dispatch.ts";
 import { dispatchAndExecute } from "../tools/orchestrator/src/scheduler/execute.ts";
-import { runSandboxPilotCycle } from "../tools/orchestrator/src/scheduler/pilot.ts";
+import { runCaspianContinuously, runSandboxPilotCycle } from "../tools/orchestrator/src/scheduler/pilot.ts";
 import { openExecutionStore } from "../tools/orchestrator/src/state/executions.ts";
 
 function issue(number, depends, rank = 0, state = "open", stateReason = null) {
@@ -142,6 +143,94 @@ test("despacha worktrees independientes, respeta dependencias y no relanza más 
       assert.equal((await cycle()).execution, undefined);
     } finally {
       pilot.close();
+    }
+    const supervised = openExecutionStore(":memory:");
+    try {
+      supervised.setPilotMode("ready");
+      const outcome = await runSandboxPilotCycle({
+        backlog: { repository: backlog.repository, list: backlog.list },
+        worktrees: { ...worktrees, refreshDevelop: worktrees.developSha }, store: supervised,
+        scopes: new Map([[7, { ...scopes.get(7), paths: ["fixture.txt"], protected: false }]]),
+        owner: "supervised", leaseMs: 30_000, executable: "synthetic", timeoutMs: 1000, diagnosticTimeoutMs: 1000,
+        allowWorkers: () => true, promptFor: String,
+        run: async ({ cwd }) => {
+          await writeFile(join(cwd, "fixture.txt"), "synthetic");
+          return { status: "exited", exitCode: 0, turn: {
+            status: "completed", usage: { inputTokens: 2, cachedInputTokens: 0, outputTokens: 1 },
+          } };
+        },
+      });
+      assert.deepEqual(outcome.delivery, []);
+      const [candidate] = supervised.latestAttempts();
+      assert.equal(candidate.status, "reviewing");
+      assert.equal(await readFile(join(candidate.worktree, "fixture.txt"), "utf8"), "synthetic");
+    } finally {
+      supervised.close();
+    }
+    const continuous = openExecutionStore(":memory:");
+    try {
+      continuous.setPilotMode("ready");
+      const repository = "arti-23/caspian";
+      const launched = [];
+      let closed = 0;
+      const caspianBacklog = {
+        ...backlog, repository, list: async () => [],
+        closeCompleted: async () => { closed += 1; },
+      };
+      const options = {
+        backlog: caspianBacklog, store: continuous,
+        worktrees: { ...worktrees, repository, refreshDevelop: worktrees.developSha },
+        scopes: new Map([7, 9].map((number) => [number, {
+          ...scopes.get(number), dependencies: [], paths: ["continuous.txt"], protected: false,
+        }])),
+        owner: "continuous", leaseMs: 30_000, executable: "synthetic", timeoutMs: 1_000, diagnosticTimeoutMs: 1_000,
+        allowWorkers: () => true, promptFor: String,
+        deliveryFor: () => { throw new Error("No completed candidate to deliver"); },
+        run: async ({ args }) => {
+          launched.push(args.at(-1));
+          return { status: "exited", exitCode: 0,
+            turn: readCodexTurn('{"type":"turn.failed","error":{"message":"usage limit reached (synthetic)"}}', 0) };
+        },
+      };
+      assert.equal(await runCaspianContinuously(options), "idle");
+      const base = worktrees.developSha();
+      const reconciledIssue = {
+        id: "continuous-reconcile", owner: "continuous", issueId: "7", worktree: checkout,
+        baseSha: base, now: 1, expires: 100, paths: ["continuous.txt"],
+      };
+      assert.equal(continuous.acquire(reconciledIssue).kind, "acquired");
+      assert.equal(continuous.advance(reconciledIssue.id, reconciledIssue.owner, 2, "reviewing", { headSha: base }), true);
+      assert.equal(continuous.advance(reconciledIssue.id, reconciledIssue.owner, 3, "checks", {
+        headSha: base, checks: { outcome: "passed", detail: "synthetic local checks" },
+      }), true);
+      assert.equal(continuous.finish(reconciledIssue.id, reconciledIssue.owner, 4, "merged", { headSha: base }), true);
+      assert.equal(await runCaspianContinuously({
+        ...options,
+        deliveryFor: () => ({
+          getGithub: async (path) => path.includes("/jobs?") ? {
+            jobs: [{ name: "Caspian checks", head_sha: base, status: "completed", conclusion: "success" }],
+          } : {
+            workflow_runs: [{ id: 1, path: ".github/workflows/ci.yml", head_sha: base, head_branch: "develop",
+              event: "push", status: "completed", conclusion: "success" }],
+          },
+        }),
+      }), "idle");
+      assert.equal(closed, 1);
+      assert.equal(await runCaspianContinuously({
+        ...options, signal: AbortSignal.timeout(1_000),
+        deliveryFor: () => ({ getGithub: async () => ({ workflow_runs: [] }) }),
+      }), "blocked");
+      caspianBacklog.list = githubBacklog([issue(9, "Ninguna"), issue(10, "Ninguna", 1)]).list;
+      options.scopes.set(10, { ...scopes.get(10), dependencies: [], paths: ["continuous.txt"], protected: false });
+      assert.equal(await runCaspianContinuously(options), "paused");
+      assert.equal(continuous.pilotMode(), "paused");
+      assert.deepEqual(launched, ["9"]);
+      assert.equal(continuous.latestAttempts().find((item) => item.issueId === "9").status, "blocked");
+      assert.equal(await runCaspianContinuously(options), "paused");
+      assert.deepEqual(launched, ["9"]);
+      assert.equal(closed, 1);
+    } finally {
+      continuous.close();
     }
     const executionStore = openExecutionStore(":memory:");
     try {

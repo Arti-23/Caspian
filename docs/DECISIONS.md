@@ -16,3 +16,7 @@ Para el arranque elegimos Oxlint con los plugins de React y Next, y el runner de
 **Decisión para AUTO-03, 2026-12-03.** El coordinador ejecuta con la sesión de ChatGPT hasta que Codex indique un límite de uso o se cumpla otra condición de parada del proyecto. Se elimina el presupuesto diario propio y la reserva de tokens por ejecución. Ante un límite, falla de autenticación o error de proveedor que no pueda clasificarse con seguridad, guardar la causa y pausar. Mantener excluido el fallback facturado.
 
 El uso observado se registra para reportes, con caché sin doble conteo. Si faltan contadores, el turno se registra con uso desconocido. Reanudar tras un límite requiere recuperación verificable del proveedor o intervención humana. La activación requiere el piloto AUTO-06. [Política del proyecto](AUTONOMY.md) · [Eventos de Codex](https://developers.openai.com/codex/noninteractive)
+
+## ADR-003 · Beta 0.1 como diseño de la tienda
+
+La Beta 0.1 de Caspian Deco pasa a ser la interfaz de inicio, catálogo, ficha y carrito bajo las rutas públicas existentes. Se retiran las demos del Design Lab y la URL de Beta 0.1 redirige a la vista equivalente de la tienda. Los datos publicados, la configuración de marca y la preparación de WhatsApp conservan sus fuentes y controles. Los productos de muestra se usan únicamente en desarrollo local cuando falta la configuración de Supabase.

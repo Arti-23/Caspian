@@ -1,6 +1,7 @@
 import { Button } from "../../../../shared/ui/button";
 import { Input } from "../../../../shared/ui/input";
-import { TextLink } from "../../../../shared/ui/text-link";
+import { StatusBadge } from "../../../../shared/ui/status-badge";
+import { ManagementDisclosure, ManagementFeedback, ManagementPage, ManagementSection } from "../../_components/management-page";
 import { requireManagementAccess } from "../access";
 import { savePromotion } from "./actions";
 
@@ -48,22 +49,22 @@ export default async function PromotionsPage({ searchParams }: { searchParams: P
     client.from("categories").select("id,name").order("name"),
   ]);
   return (
-    <main className="mx-auto grid max-w-4xl gap-6 px-6 py-10">
-      <header className="grid gap-3"><TextLink href="/gestion">Volver a gestión</TextLink><h1 className="text-3xl font-semibold">Promociones</h1></header>
-      {params.ok && <p role="status">Promoción guardada.</p>}
-      {params.error && <p role="alert">{params.error === "datos" ? "Revisá el destino y el valor del descuento." : "No pudimos guardar la promoción."}</p>}
-      {offers.error || products.error || categories.error ? <p role="alert">No pudimos cargar las promociones.</p> : (
-        <>
-          <details><summary className="min-h-11">Nueva promoción</summary><PromotionForm products={products.data} categories={categories.data} /></details>
-          {offers.data.length === 0 && <p>Todavía no hay promociones.</p>}
+    <ManagementPage title="Promociones">
+      <ManagementFeedback success={Boolean(params.ok) && "Promoción guardada."}
+        error={params.error === "datos" ? "Revisá el destino y el valor del descuento."
+          : params.error ? "No pudimos guardar la promoción." : undefined} />
+      {offers.error || products.error || categories.error ? <ManagementFeedback error="No pudimos cargar las promociones." /> : (
+        <ManagementSection title="Descuentos">
+          <ManagementDisclosure label="Nueva promoción"><PromotionForm products={products.data} categories={categories.data} /></ManagementDisclosure>
+          {offers.data.length === 0 && <p className="text-sm text-muted-foreground">Todavía no hay promociones.</p>}
           {offers.data.map((offer) => (
-            <details key={offer.id}>
-              <summary className="min-h-11">{offer.name} · {offer.active ? "Activa" : "Inactiva"}</summary>
+            <ManagementDisclosure key={offer.id} label={offer.name}
+              status={<StatusBadge tone={offer.active ? "success" : "neutral"}>{offer.active ? "Activa" : "Inactiva"}</StatusBadge>}>
               <PromotionForm offer={offer} products={products.data} categories={categories.data} />
-            </details>
+            </ManagementDisclosure>
           ))}
-        </>
+        </ManagementSection>
       )}
-    </main>
+    </ManagementPage>
   );
 }

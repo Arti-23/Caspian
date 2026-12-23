@@ -12,8 +12,9 @@ export async function prepareCheckout(input: unknown): Promise<CheckoutResult> {
   const failure: CheckoutResult = { status: "error", message: "No pudimos revisar el carrito. Intentá de nuevo." };
   if (!config) return failure;
   const client = createClient(config.url, config.publishableKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const variantIds = request.map((line) => line.variantId);
   const [quotes, contact] = await Promise.all([
-    client.rpc("catalog_checkout_quotes", { variant_ids: request.map((line) => line.variantId) }),
+    client.rpc("catalog_checkout_quotes_with_original_prices", { variant_ids: variantIds }),
     client.from("store_settings").select("whatsapp_number").eq("id", true).maybeSingle(),
   ]);
   if (quotes.error || contact.error) return failure;

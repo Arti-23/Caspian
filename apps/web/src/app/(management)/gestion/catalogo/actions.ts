@@ -33,31 +33,19 @@ export async function saveProduct(_previousMessage: string, form: FormData): Pro
   const client = await requireManagementAccess();
   const values = parseProductForm(form);
   if (!values) return "Revisá los campos, los precios y las variantes antes de guardar.";
-  const images = values.target ? [] : productMediaIds(form);
-  if (!images || (!values.target && !images.length)) return "Subí al menos una foto para crear el producto.";
-  if (images.length) {
-    const { data, error } = await client.from("media_assets").select("id").in("id", images)
-      .eq("kind", "image").eq("deleting", false);
-    if (error || data.length !== images.length) return "No pudimos validar las imágenes. Volvé a subirlas antes de guardar.";
-  }
-  const { data, error } = await client.rpc("save_catalog_product", {
-    ...values, should_publish: values.target ? values.should_publish : false,
-  });
+  const { target, expected_revision, ...fields } = values;
+  const images = target ? [] : productMediaIds(form);
+  if (!images || (!target && !images.length)) return "Subí al menos una foto para crear el producto.";
+  const { data, error } = target
+    ? await client.rpc("save_catalog_product", { target, expected_revision, ...fields })
+    : await client.rpc("create_catalog_product_with_photos", { ...fields, media_ids: images });
   if (error?.code === "23505") return "Ese slug ya está en uso.";
   if (error?.code === "40001") return "El producto cambió desde que lo abriste. Recargá antes de guardar.";
+  if (!target && error?.code === "23503") return "No pudimos guardar las fotos o categorías elegidas. Revisalas y volvé a intentar.";
   if (error) return "No pudimos guardar el producto. Revisá los datos e intentá de nuevo.";
   if (typeof data !== "string" || !uuidPattern.test(data)) return "No pudimos confirmar el guardado del producto.";
   const destination = catalog + "?ok=producto&producto=" + data;
   revalidatePath(catalog);
-  if (!values.target) {
-    const attached = await client.rpc("set_product_media", { product: data, expected_revision: 0, media_ids: images });
-    if (attached.error) redirect(destination + "&aviso=imagenes", RedirectType.replace);
-    if (values.should_publish) {
-      const published = await client.from("products").update({ published: true, revision: 2 })
-        .eq("id", data).eq("revision", 1).select("id").maybeSingle();
-      if (published.error || !published.data) redirect(destination + "&aviso=publicacion", RedirectType.replace);
-    }
-  }
   redirect(destination, RedirectType.replace);
 }
 
@@ -118,12 +106,9 @@ export async function saveProductMedia(form: FormData) {
   if (typeof id !== "string" || !uuidPattern.test(id) || revision === undefined || !media) {
     redirect(catalog + "?error=datos");
   }
-  const { error } = await client.rpc("set_product_media", { product: id, expected_revision: revision, media_ids: media });
+  const { error } = await client.rpc("replace_ordered_product_media", { product: id, expected_revision: revision, media_ids: media });
   const editor = catalog + "/productos/" + id;
   if (error) redirect(editor + "?archivos=error");
-  if (media.length > 1) {
-    const reordered = await client.rpc("reorder_product_media", { product: id, ordered_assets: media });
-    if (reordered.error) redirect(editor + "?archivos=orden");
-  }
+  revalidatePath(catalog);
   redirect(editor + "?archivos=ok");
 }

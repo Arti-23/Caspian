@@ -1,88 +1,85 @@
 import Link from "next/link";
 import { Button } from "../../../../shared/ui/button";
-import { Input } from "../../../../shared/ui/input";
 import { StatusBadge } from "../../../../shared/ui/status-badge";
 import { TextLink } from "../../../../shared/ui/text-link";
-import { ManagementDisclosure, ManagementFeedback, ManagementPage, ManagementSection } from "../../_components/management-page";
+import { ManagementIcon } from "../../_components/management-icon";
+import { ManagementFeedback, ManagementPage } from "../../_components/management-page";
+import { ManagementCreateLink } from "../../_components/management-record-card";
 import { requireManagementAccess } from "../access";
-import { saveCategory } from "./actions";
+import { moveProductToDraft } from "./actions";
 import { DeleteEntry } from "./delete-entry";
+import { ProductThumbnail } from "./product-thumbnail";
 
 export const dynamic = "force-dynamic";
 
-type Category = { id: string; revision: number; name: string; slug: string; published: boolean };
-
-function CategoryForm({ category }: { category?: Category }) {
-  return (
-    <form action={saveCategory} className="grid gap-3">
-      {category && <input name="id" type="hidden" value={category.id} />}
-      {category && <input name="revision" type="hidden" value={category.revision} />}
-      <label className="grid gap-1">Nombre<Input name="name" required maxLength={160} defaultValue={category?.name} /></label>
-      <label className="grid gap-1">Slug
-        <Input name="slug" required maxLength={120} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" defaultValue={category?.slug} />
-      </label>
-      <label className="flex min-h-11 items-center gap-2">
-        <input type="checkbox" name="published" defaultChecked={category?.published} /> Publicada
-      </label>
-      <Button type="submit">{category ? "Guardar categoría" : "Crear categoría"}</Button>
-    </form>
-  );
-}
-
-export default async function CatalogPage({ searchParams }: { searchParams: Promise<{ error?: string; ok?: string }> }) {
+export default async function ProductsPage({ searchParams }: {
+  searchParams: Promise<{ error?: string; ok?: string; producto?: string; aviso?: string }>;
+}) {
   const client = await requireManagementAccess();
-  const [params, categories, products] = await Promise.all([
-    searchParams, client.from("categories").select("id,name,slug,published,revision").order("name"),
-    client.from("products").select("id,name,published").order("name"),
+  const [params, products] = await Promise.all([
+    searchParams,
+    client.from("products").select("id,name,published,revision,product_media(media_id,media_assets!inner(kind,deleting))")
+      .eq("product_media.media_assets.kind", "image").eq("product_media.media_assets.deleting", false)
+      .order("position", { referencedTable: "product_media" }).limit(1, { referencedTable: "product_media" })
+      .order("name").order("id"),
   ]);
-  const message = params.error === "slug" ? "Ese slug ya está en uso." :
-    params.error === "revision" ? "El producto cambió. Abrilo de nuevo antes de duplicarlo." :
+  const highlighted = (params.ok === "producto" || params.ok === "borrador")
+    ? products.data?.find((product) => product.id === params.producto) : undefined;
+  const orderedProducts = params.ok === "producto" && highlighted && products.data
+    ? [highlighted, ...products.data.filter((product) => product.id !== highlighted.id)] : products.data;
+  const warning = params.aviso === "imagenes" ? "El producto quedó como borrador. Abrilo para volver a cargar las imágenes."
+    : params.aviso === "publicacion" ? "El producto y sus imágenes se guardaron. Revisá el estado antes de volver a publicarlo." : "";
+  const error = params.error === "revision" ? "El producto cambió. Abrilo de nuevo antes de duplicarlo." :
     params.error === "copia" ? "No pudimos duplicar el producto." :
-    params.error ? "No pudimos completar el cambio." : "";
+    params.error === "borrador" ? "No pudimos pasar el producto a borrador. Revisá su estado e intentá de nuevo." :
+    params.error === "borrado" ? "No pudimos eliminar el producto. Volvé a abrirlo e intentá de nuevo." :
+    params.error ? "No pudimos completar el cambio." :
+    products.error ? "No pudimos cargar los productos." : "";
+  const success = params.ok === "producto" && highlighted ? `Se guardó «${highlighted.name}».` :
+    params.ok === "borrador" && highlighted ? `«${highlighted.name}» quedó como borrador.` :
+    params.ok === "borrado" ? "Producto eliminado." : "";
+
   return (
-    <ManagementPage title="Catálogo" actions={
-      <Link href="/gestion/catalogo/productos/nuevo" className="ui-button inline-flex min-h-11 items-center px-4 text-sm">Nuevo producto</Link>
-    }>
-      <ManagementFeedback error={message || (Boolean(categories.error || products.error) && "No pudimos cargar el catálogo.")}
-        success={Boolean(params.ok) && "Cambio guardado."} />
-      {!categories.error && !products.error && (
-        <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <ManagementSection title="Productos">
-            {products.data.length === 0 ? <p className="text-sm text-muted-foreground">Todavía no hay productos.</p> :
-              <table className="w-full text-start text-sm">
-                <thead className="border-b border-border bg-muted text-muted-foreground">
-                  <tr>
-                    <th scope="col" className="px-3 py-2 text-start font-medium">Nombre</th>
-                    <th scope="col" className="px-3 py-2 text-start font-medium">Estado</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {products.data.map((product) => (
-                    <tr key={product.id}>
-                      <td className="px-3 py-1 [overflow-wrap:anywhere]">
-                        <TextLink href={"/gestion/catalogo/productos/" + product.id}>{product.name}</TextLink>
-                      </td>
-                      <td className="px-3 py-1">
-                        <StatusBadge tone={product.published ? "success" : "neutral"}>{product.published ? "Publicado" : "Borrador"}</StatusBadge>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>}
-          </ManagementSection>
-          <ManagementSection title="Categorías">
-            <ManagementDisclosure label="Nueva categoría"><CategoryForm /></ManagementDisclosure>
-            {categories.data.length === 0 && <p className="text-sm text-muted-foreground">Todavía no hay categorías.</p>}
-            {categories.data.map((category) => (
-              <ManagementDisclosure key={category.id} label={category.name}
-                status={<StatusBadge tone={category.published ? "success" : "neutral"}>{category.published ? "Publicada" : "Borrador"}</StatusBadge>}>
-                <CategoryForm category={category} />
-                <DeleteEntry id={category.id} revision={category.revision} name={category.name} kind="category" />
-              </ManagementDisclosure>
-            ))}
-          </ManagementSection>
-        </div>
-      )}
+    <ManagementPage title="Productos">
+      <ManagementFeedback error={error || warning} success={!warning && success} />
+      <ManagementCreateLink href="/gestion/catalogo/productos/nuevo" title="Nuevo producto"
+        description="Cargá las fotos, el precio y las variantes de una nueva ficha." />
+      {orderedProducts && <section aria-labelledby="productos-catalogo" className="grid gap-3">
+        <h2 id="productos-catalogo" className="text-lg font-semibold">Catálogo</h2>
+        {orderedProducts.length === 0
+        ? <p className="text-sm text-muted-foreground">Todavía no hay productos.</p>
+        : <ul className="grid gap-3">
+          {orderedProducts.map((product) => {
+            const editor = "/gestion/catalogo/productos/" + product.id;
+            return <li key={product.id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border p-3 text-card-foreground sm:p-4 ${product.id === highlighted?.id ? "border-primary bg-selection" : "border-border bg-card"}`}>
+              <div className="flex min-w-0 flex-[1_1_11rem] items-center gap-3">
+                <ProductThumbnail id={product.product_media[0]?.media_id} />
+                <div className="grid min-w-0 justify-items-start gap-1">
+                  <TextLink href={editor} className="font-semibold [overflow-wrap:anywhere]">{product.name}</TextLink>
+                  <StatusBadge tone={product.published ? "success" : "neutral"}>
+                    {product.published ? "Publicado" : "Borrador"}
+                  </StatusBadge>
+                </div>
+              </div>
+              <div className="ms-auto flex shrink-0 items-center justify-end gap-2">
+                <Link href={editor} title="Editar" aria-label={`Editar ${product.name}`} data-variant="secondary"
+                  className="ui-button inline-flex size-11 items-center justify-center">
+                  <ManagementIcon name="edit" />
+                </Link>
+                {product.published && <form action={moveProductToDraft}>
+                  <input type="hidden" name="id" value={product.id} />
+                  <input type="hidden" name="revision" value={product.revision} />
+                  <Button type="submit" variant="secondary" className="size-11 p-0!"
+                    title="Poner en borrador" aria-label={`Poner en borrador el producto ${product.name}`}>
+                    <ManagementIcon name="draft" />
+                  </Button>
+                </form>}
+                <DeleteEntry id={product.id} revision={product.revision} name={product.name} kind="product" />
+              </div>
+            </li>;
+          })}
+        </ul>}
+      </section>}
     </ManagementPage>
   );
 }

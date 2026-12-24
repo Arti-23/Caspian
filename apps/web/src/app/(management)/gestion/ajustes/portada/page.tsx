@@ -1,49 +1,46 @@
-import { TextLink } from "../../../../../shared/ui/text-link";
-import { ManagementDisclosure, ManagementFeedback, ManagementPage, ManagementSection } from "../../../_components/management-page";
+import { loadPublicStore } from "../../../../../shared/catalog/public-store";
+import type { StorefrontMedia } from "../../../../../shared/catalog/storefront-products";
+import { ManagementFeedback, ManagementPage, ManagementSection } from "../../../_components/management-page";
 import { requireManagementAccess } from "../../access";
-import { PlacementForm, type CategoryPlacement, type Placement } from "./placement-form";
+import { HomepageBlock } from "./homepage-block";
 
 export const dynamic = "force-dynamic";
 
-export default async function HomepageSettings({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
+export default async function HomepageSettings() {
   const client = await requireManagementAccess();
-  const [params, categories, products, images] = await Promise.all([
-    searchParams,
-    client.from("categories").select("id,name,published,home_position,home_media_id")
-      .or("published.eq.true,home_position.not.is.null").order("home_position", { nullsFirst: false }).order("name"),
-    client.from("products").select("id,name,published,home_position")
-      .or("published.eq.true,home_position.not.is.null").order("home_position", { nullsFirst: false }).order("name"),
+  const [categories, products, images, { theme }] = await Promise.all([
+    client.from("categories").select("id,name,home_position,home_media_id")
+      .eq("published", true).order("home_position", { nullsFirst: false }).order("id"),
+    client.from("products").select("id,name,slug,description,home_position,variants(id,name,attributes,price_cents,is_default),product_media(media_assets(id,kind,alt_text))")
+      .eq("published", true).order("home_position", { nullsFirst: false }).order("created_at", { ascending: false }).order("id")
+      .order("position", { referencedTable: "product_media" })
+      .order("created_at", { referencedTable: "variants" }).order("id", { referencedTable: "variants" })
+      .overrideTypes<{ product_media: { media_assets: StorefrontMedia | null }[] }[]>(),
     client.from("media_assets").select("id,alt_text").eq("kind", "image").eq("deleting", false).order("created_at", { ascending: false }),
+    loadPublicStore(),
   ]);
   return (
-    <ManagementPage title="Contenido de portada" back={<TextLink href="/gestion/ajustes">Volver a Ajustes</TextLink>}
-      description="Las posiciones más bajas aparecen primero. Dejá la posición vacía para retirar un elemento. Solo aparecen elementos publicados.">
-      <ManagementFeedback success={Boolean(params.ok) && "Portada guardada."}
-        error={Boolean(params.error) && (params.error === "datos"
-          ? "Revisá la posición y elegí una imagen para mostrar la categoría." : "No pudimos guardar la portada.")} />
-      {categories.error || products.error || images.error ? <ManagementFeedback error="No pudimos cargar el contenido de portada." /> : (
-        <>
-          <ManagementSection title="Categorías principales"
-            description="Elegí una imagen para cada categoría que muestres. Al retirar una categoría, la imagen sigue en la biblioteca.">
-            {categories.data.length === 0 && <p>Publicá una categoría para agregarla a la portada.</p>}
-            {(categories.data as CategoryPlacement[]).map((category) => (
-              <ManagementDisclosure key={category.id} label={category.name}
-                status={category.published ? category.home_position ?? "Sin mostrar" : "Borrador"}>
-                <PlacementForm key={category.home_media_id ?? "empty"} item={category} categoryImages={images.data} />
-              </ManagementDisclosure>
-            ))}
-          </ManagementSection>
-          <ManagementSection title="Productos destacados">
-            {products.data.length === 0 && <p>Publicá un producto para destacarlo.</p>}
-            {(products.data as Placement[]).map((product) => (
-              <ManagementDisclosure key={product.id} label={product.name}
-                status={product.published ? product.home_position ?? "Sin destacar" : "Borrador"}>
-                <PlacementForm item={product} />
-              </ManagementDisclosure>
-            ))}
-          </ManagementSection>
-        </>
-      )}
+    <ManagementPage title="Contenido de portada" back={{ href: "/gestion/ajustes", label: "Volver a Ajustes" }}
+      description="Elegí qué elementos publicados aparecen en Inicio. Probá el orden en la vista previa y guardá cada bloque cuando esté listo.">
+      <ManagementSection title="Categorías principales" description="Cada imagen de «En cada momento» lleva al catálogo de su categoría.">
+        {categories.data && images.data ? <HomepageBlock kind="category" theme={theme} images={images.data}
+          items={categories.data.map(({ id, name }) => ({ id, name }))}
+          initial={categories.data.flatMap(({ id, home_position, home_media_id }) =>
+            home_position !== null && home_media_id ? [{ id, image_id: home_media_id }] : [])} />
+          : <ManagementFeedback error="No pudimos cargar las categorías de portada." />}
+      </ManagementSection>
+      <ManagementSection title="Productos destacados" description="Elegí qué tarjetas aparecen en «Los destacados».">
+        {products.data ? <HomepageBlock kind="product" theme={theme}
+          initial={products.data.flatMap(({ id, home_position }) => home_position !== null ? [{ id }] : [])}
+          items={products.data.map(({ id, name, slug, description, variants, product_media }) => {
+            const media = product_media.flatMap(({ media_assets: asset }) =>
+              asset ? [{ ...asset, src: `/gestion/media/${asset.id}` }] : []);
+            return { id, name, photo: media.find(({ kind }) => kind === "image")?.src,
+              product: { id, name, slug, description, media,
+                variants: variants.map((variant) => ({ ...variant, available: true, original_price_cents: variant.price_cents })) } };
+          })} />
+          : <ManagementFeedback error="No pudimos cargar los productos destacados." />}
+      </ManagementSection>
     </ManagementPage>
   );
 }

@@ -36,22 +36,18 @@ export function VariantButtons({ variants, selected, onSelect, name }: {
     <div>{variants.map((variant) => {
       const label = storefrontVariantLabel(variant);
       return <button key={variant.id} type="button" aria-pressed={selected === variant.id}
-        data-available={variant.available} aria-label={label + (variant.available ? "" : " sin stock")}
         onClick={() => onSelect(variant.id)}>{label}</button>;
     })}</div>
   </fieldset>;
 }
 
-export function ProductPrice({ variant, listedPrice, listedAvailable, showAvailable }: {
-  variant?: PublicVariant; listedPrice?: number; listedAvailable?: boolean; showAvailable?: boolean;
+export function ProductPrice({ variant, listedPrice }: {
+  variant?: PublicVariant; listedPrice?: number;
 }) {
   const amount = variant?.price_cents ?? listedPrice;
-  const available = variant?.available ?? listedAvailable;
   return <div className={s.price} aria-live="polite" aria-atomic="true">
     {amount !== undefined && <p><strong>{formatCatalogPrice(amount)}</strong>
       {variant && variant.original_price_cents > amount && <del>{formatCatalogPrice(variant.original_price_cents)}</del>}
     </p>}
-    {available === false && <span className="text-danger-foreground">Sin stock</span>}
-    {available === true && showAvailable && <span className="text-success-foreground">Disponible</span>}
   </div>;
 }

@@ -284,8 +284,7 @@ begin
       where slug = 'cartuchera-lienzo' and price_cents = 1100000 and available)
     or exists (select 1 from public.catalog_page('neceser-de-muestra'))
     or exists (select 1 from public.catalog_page('', 'coleccion-en-preparacion'))
-    or exists (select 1 from public.catalog_page('oferta', '', true))
-    or not exists (select 1 from public.catalog_page('oferta') where slug = 'bolsa-prueba' and not available) then
+    or not exists (select 1 from public.catalog_page('oferta', '', true) where slug = 'bolsa-prueba' and available) then
     raise exception 'Unexpected storefront search, filters or publication visibility';
   end if;
   select slug into first_slug from public.catalog_page('', '', false, 'price-low') limit 1;
@@ -314,7 +313,7 @@ begin
     or not exists (select 1 from public.catalog_checkout_quotes(cart_variant_ids)
       where variant_name = 'Natural' and price_cents = 1100000 and available)
     or not exists (select 1 from public.catalog_checkout_quotes(cart_variant_ids)
-      where variant_name = 'Azul' and not available) then
+      where variant_name = 'Azul' and available) then
     raise exception 'Checkout did not quote the current price and availability';
   end if;
 end;
@@ -326,7 +325,8 @@ from public.variants where product_id = '20000000-0000-4000-8000-000000000002';
 set local role anon;
 do $$
 begin
-  if exists (select 1 from public.catalog_checkout_quotes(array[current_setting('caspian.test_draft_variant')::uuid])) then
+  if exists (select 1 from public.catalog_checkout_quotes(array[current_setting('caspian.test_draft_variant')::uuid]))
+    or exists (select 1 from public.catalog_checkout_quotes_with_original_prices(array[current_setting('caspian.test_draft_variant')::uuid])) then
     raise exception 'Checkout exposed an unpublished variant';
   end if;
 end;

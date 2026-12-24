@@ -4,8 +4,8 @@ import { catalogFilters, catalogPageLink } from "../apps/web/src/shared/catalog/
 
 test("normaliza los filtros y conserva sus valores al avanzar de página", () => {
   const filters = catalogFilters({ q: " Azul & lino ", categoria: "cartucheras", disponibles: "1", orden: "price-low", pagina: "2" });
-  assert.deepEqual(filters, { query: "Azul & lino", category: "cartucheras", available: true, order: "price-low", page: 2 });
-  assert.equal(catalogPageLink(filters, 3), "/catalogo?q=Azul+%26+lino&categoria=cartucheras&disponibles=1&orden=price-low&pagina=3");
+  assert.deepEqual(filters, { query: "Azul & lino", category: "cartucheras", order: "price-low", page: 2 });
+  assert.equal(catalogPageLink(filters, 3), "/catalogo?q=Azul+%26+lino&categoria=cartucheras&orden=price-low&pagina=3");
   assert.deepEqual(catalogFilters({ q: ["a", "b"], categoria: "no/valido", orden: "invalid", pagina: "-9" }),
-    { query: "", category: "", available: false, order: "recent", page: 1 });
+    { query: "", category: "", order: "recent", page: 1 });
 });

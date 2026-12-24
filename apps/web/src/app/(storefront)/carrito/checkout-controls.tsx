@@ -32,7 +32,7 @@ export function CheckoutControls({ lines, onEmpty }: { lines: CartLine[]; onEmpt
     const byId = new Map(result.lines.map((line) => [line.variantId, line]));
     return (
       <section aria-label="Cambios en el carrito" className="grid gap-3">
-        <p role="status">Cambió el precio o la disponibilidad de algunos productos. Revisá los cambios para continuar.</p>
+        <p role="status">Actualizamos el carrito con los precios y productos publicados. Revisá los cambios para continuar.</p>
         <ul className="max-h-24 list-inside list-disc overflow-y-auto overscroll-contain text-sm" tabIndex={0} aria-label="Productos con cambios">
           {lines.map((line) => {
             const updated = byId.get(line.variantId);

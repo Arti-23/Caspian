@@ -1,16 +1,20 @@
 import type { ReactNode } from "react";
 import { Alert } from "../../../shared/ui/alert";
+import { TextLink } from "../../../shared/ui/text-link";
+import { ManagementIcon } from "./management-icon";
 
 export function ManagementPage({ title, description, back, actions, children }: {
   title: string;
   description?: string;
-  back?: ReactNode;
+  back?: { href: string; label: string };
   actions?: ReactNode;
   children: ReactNode;
 }) {
   return <main className="mx-auto grid w-full max-w-6xl min-w-0 gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
     <header className="grid gap-3 border-b border-border pb-4">
-      {back && <div className="text-sm">{back}</div>}
+      {back && <TextLink href={back.href} className="inline-flex min-h-11 w-fit items-center gap-1 rounded-control pr-2 text-sm">
+        <ManagementIcon name="chevron" className="size-4! rotate-180" /> {back.label}
+      </TextLink>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="grid min-w-0 gap-1">
           <h1 className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-3xl">{title}</h1>
@@ -23,13 +27,14 @@ export function ManagementPage({ title, description, back, actions, children }: 
   </main>;
 }
 
-export function ManagementSection({ title, description, actions, children }: {
+export function ManagementSection({ id, title, description, actions, children }: {
+  id?: string;
   title: string;
   description?: string;
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  return <section aria-label={title} className="min-w-0 rounded-card border border-border bg-card text-card-foreground">
+  return <section id={id} aria-label={title} className="min-w-0 rounded-card border border-border bg-card text-card-foreground">
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
       <div className="grid gap-1">
         <h2 className="font-semibold">{title}</h2>
@@ -44,7 +49,7 @@ export function ManagementSection({ title, description, actions, children }: {
 export function ManagementDisclosure({ label, status, children }: { label: string; status?: ReactNode; children: ReactNode }) {
   return <details className="group rounded-control border border-border">
     <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-3 py-2 text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
-      <span aria-hidden="true" className="shrink-0 text-muted-foreground group-open:rotate-90">›</span>
+      <ManagementIcon name="chevron" className="size-4! text-muted-foreground group-open:rotate-90" />
       <span className="min-w-0 grow [overflow-wrap:anywhere]">{label}</span>
       {status}
     </summary>

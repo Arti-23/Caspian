@@ -12,7 +12,6 @@ type PublicCatalogEntry = {
   name: string;
   description: string;
   price_cents: number;
-  available: boolean;
   image_id: string | null;
   image_alt: string | null;
 };
@@ -35,7 +34,7 @@ export const loadPublicProduct = cache(async (slug: string) => {
   return error ? undefined : data as StorefrontProduct | null;
 });
 
-export type CatalogItem = StorefrontProduct & { listedPrice?: number; listedAvailable?: boolean };
+export type CatalogItem = StorefrontProduct & { listedPrice?: number };
 
 async function collectionItems(entries: PublicCatalogEntry[]) {
   const products = await Promise.all(entries.map(async (entry): Promise<CatalogItem | null> => {
@@ -43,7 +42,7 @@ async function collectionItems(entries: PublicCatalogEntry[]) {
     if (product !== undefined) return product;
     return {
       id: entry.id, slug: entry.slug, name: entry.name, description: entry.description, variants: [],
-      listedPrice: entry.price_cents, listedAvailable: entry.available,
+      listedPrice: entry.price_cents,
       media: entry.image_id ? [{ id: entry.image_id, kind: "image", alt_text: entry.image_alt ?? "" }] : [],
     };
   }));
@@ -60,7 +59,7 @@ export async function loadPublicCatalog(filters: ReturnType<typeof catalogFilter
   }
   const [products, categories] = await Promise.all([
     client.rpc("catalog_page", {
-      search_text: filters.query, category_slug: filters.category, only_available: filters.available,
+      search_text: filters.query, category_slug: filters.category,
       sort_by: filters.order, page_number: filters.page,
     }),
     client.from("categories").select("slug,name").eq("published", true).order("name"),

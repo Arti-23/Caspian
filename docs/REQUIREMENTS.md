@@ -6,8 +6,8 @@ Fuente de verdad: cuestionario original de 48 respuestas y confirmaciones poster
 | 01 | Plantilla reutilizable para múltiples tiendas; no SaaS multi-tenant. |
 | 02 | Productos genéricos; primera validación con cartucheras, neceseres, bolsas artesanales. |
 | 03 | Argentina, ARS, español. |
-| 04 | Variantes con precio y disponibilidad independientes. |
-| 05 | Disponibilidad sí/no, sin inventario numérico. |
+| 04 | Variantes con precios independientes. |
+| 05 | Venta a pedido. Todas las variantes de un producto publicado se pueden solicitar. Los borradores quedan fuera de la tienda. |
 | 06 | Precio variable por producto y variante. |
 | 07 | Categorías, búsqueda, filtros y ordenamiento. |
 | 08 | Sin cuenta de comprador. |
@@ -56,7 +56,7 @@ Confirmación adicional: ninguna IA integrada al producto. No Playwright, Sentry
 
 ## Criterios funcionales
 - Storefront responsive en español: home, catálogo, detalle, carrito. Navegación por teclado, estados vacíos/error/carga.
-- Precio y disponibilidad actuales se revalidan en servidor antes de generar wa.me; informar cambios y pedir confirmación. No afirmar que se envió o confirmó pedido; WhatsApp requiere acción del comprador. Total estimado sujeto a confirmación de vendedora.
+- Precio y estado de publicación actuales se revalidan en servidor antes de generar wa.me. Informar cambios y pedir confirmación. No afirmar que se envió o confirmó pedido. WhatsApp requiere acción del comprador. Total estimado sujeto a confirmación de vendedora.
 - Store Management responsive, orientado al celular: login, CRUD de productos/categorías, multimedia, promociones, banners, configuración. Los selectores de imágenes también permiten cargar una imagen desde el dispositivo o la cámara cuando esté disponible. Previsualizar y ordenar media. Duplicar como borrador con identidad nueva, sin publicar accidentalmente.
 - Productos sin variantes visibles y con variantes; permitir gestionar atributos configurables (tamaño, estampado, etc.). Publicar solo con campos requeridos válidos.
 - No exponer borradores ni datos privados por consultas públicas, SEO o URLs de media privadas.

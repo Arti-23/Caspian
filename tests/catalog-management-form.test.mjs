@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseProductForm } from "../apps/web/src/shared/catalog/management-form.ts";
+import { parseProductForm, suggestProductSlug } from "../apps/web/src/shared/catalog/management-form.ts";
+
+test("sugiere un slug de producto válido a partir del nombre", () => {
+  assert.equal(suggestProductSlug(" ¡Bolsa de algodón — edición Ñandú! "), "bolsa-de-algodon-edicion-nandu");
+  assert.equal(suggestProductSlug("xx-" + "a".repeat(200)).length, 120);
+  assert.equal(suggestProductSlug("a".repeat(119) + " b"), "a".repeat(119));
+  assert.equal(suggestProductSlug("🧵"), "");
+});
 
 function form(values) {
   const data = new FormData();
@@ -8,9 +15,9 @@ function form(values) {
   return data;
 }
 
-test("convierte precios en centavos, conserva disponibilidad y valida publicación", () => {
+test("convierte precios y guarda la variante como disponible sin un control de stock", () => {
   const data = form({ name: "Neceser", slug: "neceser", mode: "simple", variantCount: "1",
-    "variant-0-price": "1400,05", "variant-0-available": "on", published: "on" });
+    "variant-0-price": "1400,05", published: "on" });
   assert.deepEqual(parseProductForm(data).variants, [{
     id: null, name: "Estándar", attributes: {}, price_cents: 140005, available: true,
   }]);

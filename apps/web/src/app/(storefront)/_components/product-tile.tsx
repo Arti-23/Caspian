@@ -14,16 +14,16 @@ import { useMasonryGrid } from "./use-masonry-grid";
 import masonry from "./masonry-grid.module.css";
 import s from "./product.module.css";
 
-export function ProductGrid({ entries, category, featured }: {
-  entries: readonly CatalogItem[]; category?: string; featured?: boolean;
+export function ProductGrid({ entries, category, featured, preview }: {
+  entries: readonly CatalogItem[]; category?: string; featured?: boolean; preview?: boolean;
 }) {
   const grid = useMasonryGrid(entries.map(({ id }) => id).join(","), true);
-  return <div ref={grid} className={s.grid + " " + masonry.masonry}>
+  return <div ref={grid} data-preview={preview || undefined} className={s.grid + " " + masonry.masonry}>
     {entries.map((entry) => <ProductTile key={entry.id} entry={entry} category={category} heading={featured ? "h3" : "h2"} />)}
   </div>;
 }
 
-function ProductTile({ entry, category, heading: Heading }: {
+export function ProductTile({ entry, category, heading: Heading }: {
   entry: CatalogItem; category?: string; heading: "h2" | "h3";
 }) {
   const [variantId, setVariantId] = useState<string>();
@@ -55,13 +55,13 @@ function ProductTile({ entry, category, heading: Heading }: {
     <div className={s.heading} data-thumbnails={gallery.length > 1}>
       <ThumbnailStrip media={gallery} selected={image?.id} onSelect={setMediaId} name={entry.name} />
       <Heading className="leading-tight!"><Link href={href}>{entry.name}</Link></Heading>
-      <ProductPrice variant={variant} listedPrice={entry.listedPrice} listedAvailable={entry.listedAvailable} />
+      <ProductPrice variant={variant} listedPrice={entry.listedPrice} />
     </div>
     <div className={s.purchase}>
       <VariantButtons variants={entry.variants} selected={variant?.id} name={entry.name} onSelect={(id) => {
         setVariantId(id); setError(false);
       }} />
-      {variant ? <button type="button" className={s.cta} disabled={!variant.available} aria-haspopup="dialog" onClick={() => {
+      {variant ? <button type="button" className={s.cta} aria-haspopup="dialog" onClick={() => {
         const added = add({
           variantId: variant.id, slug: entry.slug, productName: entry.name,
           variantName: variant.is_default ? null : storefrontVariantLabel(variant),
@@ -70,7 +70,7 @@ function ProductTile({ entry, category, heading: Heading }: {
         });
         setError(!added);
         if (added) openCart?.();
-      }}>{variant.available ? "Agregar al carrito" : "Sin stock"}</button>
+      }}>Agregar al carrito</button>
         : <Link href={href} className={s.cta}>Ver ficha completa</Link>}
     </div>
     {error && <p role="alert" className="text-danger-foreground">No se pudo agregar al carrito.</p>}

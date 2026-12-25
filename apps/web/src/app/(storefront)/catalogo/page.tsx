@@ -36,8 +36,7 @@ export default async function CatalogPage({ searchParams }: {
           aria-label={"Quitar filtro " + title}>{title} ×</Link>}
         {filters.query && <Link href={catalogPageLink({ ...filters, query: "" }, 1)} scroll={false}
           aria-label={"Quitar búsqueda " + filters.query}>{filters.query} ×</Link>}
-        {filters.available && <Link href={catalogPageLink({ ...filters, available: false }, 1)} scroll={false}>Quitar disponibilidad ×</Link>}
-        {(filters.category || filters.query || filters.available) && <Link href="/catalogo" scroll={false}>Limpiar filtros</Link>}
+        {(filters.category || filters.query) && <Link href="/catalogo" scroll={false}>Limpiar filtros</Link>}
       </div>
       {entries.length ? <ProductGrid entries={entries} category={activeCategory?.slug} /> : <div className={s.empty}>
         <h2>Sin resultados</h2><p>Probá otra búsqueda o quitá algún filtro.</p>

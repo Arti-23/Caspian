@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { loadHomepageSections } from "../../shared/catalog/public-catalog";
@@ -6,9 +5,8 @@ import { loadPublicStore } from "../../shared/catalog/public-store";
 import { publicSiteOrigin } from "../../shared/catalog/seo";
 import { storefrontMediaPath } from "../../shared/catalog/storefront-products";
 import { CategoryAccordion } from "./_components/category-accordion";
-import { ItemCarousel } from "./_components/item-carousel";
 import { ProductGrid } from "./_components/product-tile";
-import { StorefrontHero } from "./_components/storefront-hero";
+import { heroPhotoSlots, StorefrontHero } from "./_components/storefront-hero";
 import { Icon } from "./_components/storefront-icons";
 import s from "./_components/storefront.module.css";
 
@@ -47,21 +45,14 @@ async function HomeCatalog({ content, caspian }: { content: ReturnType<typeof lo
 export default async function HomePage() {
   const content = loadHomepageSections();
   const { theme, banners, bannersUnavailable } = await loadPublicStore();
-  const [hero, ...collections] = banners;
+  const hero = banners[0];
+  const photos = banners.slice(0, heroPhotoSlots.length).map(({ media_id }) => ({ src: `/media/${media_id}`, alt: "" }));
   const caspian = theme.logo === "caspian";
   return <main>
-    <StorefrontHero heading={hero?.heading ?? theme.name} description={hero?.description} imageId={hero?.media_id} caspian={caspian} />
+    <StorefrontHero heading={hero?.heading ?? theme.name} description={hero?.description} photos={photos} caspian={caspian} />
     <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Cargando el catálogo…</p>}>
       <HomeCatalog content={content} caspian={caspian} />
       {bannersUnavailable && !caspian && <p role="status" className="text-sm text-muted-foreground">Las imágenes de portada no están disponibles.</p>}
-      {collections.length > 0 && <ItemCarousel title="Colecciones" wide>
-        {collections.map((banner) => <article key={banner.id} className="overflow-hidden rounded-card border border-border bg-card">
-          <div className="relative aspect-video bg-muted">
-            <Image src={"/media/" + banner.media_id} alt="" fill unoptimized sizes="(max-width: 639px) 85vw, 48vw" className="object-cover" />
-          </div>
-          <h3 className="theme-heading p-4 text-xl [overflow-wrap:anywhere] sm:p-5">{banner.heading}</h3>
-        </article>)}
-      </ItemCarousel>}
     </Suspense>
   </main>;
 }

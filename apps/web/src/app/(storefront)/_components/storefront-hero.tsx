@@ -3,6 +3,16 @@ import Link from "next/link";
 import { Icon } from "./storefront-icons";
 import s from "./storefront-hero.module.css";
 
+export const heroPhotoSlots = ["Principal derecha", "Principal izquierda", "Detalle izquierdo", "Detalle derecho"] as const;
+type HeroPhoto = { src: string; alt: string };
+
+const defaultPhotos: readonly HeroPhoto[] = [
+  { src: "/storefront/neceseres.webp", alt: "Neceser Arcilla junto al espejo" },
+  { src: "/storefront/bolsas.webp", alt: "Bolsa Cuadritos al hombro" },
+  { src: "/storefront/rayitas-detalle.webp", alt: "Lona amarilla a rayas azules" },
+  { src: "/storefront/reticula-detalle.webp", alt: "Bordado sobre algodón crudo" },
+];
+
 function Needle() {
   return <svg aria-hidden="true" className={s.needle} fill="none" stroke="currentColor" strokeWidth="1.65"
     strokeLinecap="round" viewBox="0 0 136 47">
@@ -17,26 +27,29 @@ function Print({ src, alt }: { src: string; alt: string }) {
     sizes="(max-width: 740px) 45vw, 28vw" /></div>;
 }
 
-export function StorefrontHero({ heading, description, imageId, caspian }: {
-  heading: string; description?: string | null; imageId?: string; caspian: boolean;
+export function StorefrontHero({ heading, description, photos = [], caspian, previewId }: {
+  heading: string; description?: string | null; photos?: readonly (HeroPhoto | undefined)[]; caspian: boolean; previewId?: string;
 }) {
-  const collage = caspian && !imageId;
-  return <section className={[s.hero, imageId ? s.custom : collage ? "" : s.generic].join(" ")} aria-labelledby="storefront-hero">
-    {collage && <div className={s.leftMount}>
-      <Print src="/storefront/bolsas.webp" alt="Bolsa Cuadritos al hombro" />
-      <Print src="/storefront/rayitas-detalle.webp" alt="Lona amarilla a rayas azules" />
+  const [right, left, leftDetail, rightDetail] = heroPhotoSlots.map((_, index) =>
+    photos[index] ?? (caspian ? defaultPhotos[index] : undefined));
+  const defaultCopy = caspian && !photos.some(Boolean);
+  const collage = Boolean(left);
+  const headingId = previewId ?? "storefront-hero";
+  return <section className={[s.hero, collage ? "" : right ? s.custom : s.generic].join(" ")}
+    data-preview={Boolean(previewId) || undefined} aria-labelledby={headingId}>
+    {left && <div className={s.leftMount} data-hero-side="left">
+      <Print {...left} />
+      {leftDetail && <Print {...leftDetail} />}
     </div>}
     <div className={s.intro}>
       {caspian && <Needle />}
-      <h1 id="storefront-hero">{collage ? <>Hecho a mano,<br /><em>para llevar.</em></> : heading}</h1>
-      {(description || collage) && <p>{description || "Cartucheras, neceseres y bolsas de tela."}</p>}
+      <h1 id={headingId}>{defaultCopy ? <>Hecho a mano,<br /><em>para llevar.</em></> : heading}</h1>
+      {(description || defaultCopy) && <p>{description || "Cartucheras, neceseres y bolsas de tela."}</p>}
       <Link href="/catalogo" className={s.cta}>Ver catálogo <Icon name="arrow" /></Link>
     </div>
-    {(imageId || collage) && <div className={s.rightMount}>
-      {imageId ? <Print src={"/media/" + imageId} alt="" /> : <>
-        <Print src="/storefront/neceseres.webp" alt="Neceser Arcilla junto al espejo" />
-        <Print src="/storefront/reticula-detalle.webp" alt="Bordado sobre algodón crudo" />
-      </>}
+    {right && <div className={s.rightMount} data-hero-side="right">
+      <Print {...right} />
+      {rightDetail && <Print {...rightDetail} />}
     </div>}
   </section>;
 }

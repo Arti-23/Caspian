@@ -6,8 +6,10 @@ export const fonts = {
 };
 
 export const logos = {
-  caspian: { src: "/brand/caspian.jpg", width: 640, height: 640 },
+  caspian: { src: "/brand/caspian-logo.png", width: 2172, height: 724 },
 };
+
+export const managementLogo = { src: "/brand/caspian-gestion-logo.png", width: 2172, height: 724 };
 
 export const editableColors = [
   "background", "selection", "primary", "primary-hover", "primary-active",

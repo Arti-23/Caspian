@@ -37,7 +37,7 @@ export function ProductDetails({ product, initialVariantId, initialMediaId, onCl
     <section className={s.info} aria-label="Detalles del producto">
       {quick ? <h3>{product.name}</h3> : <h1 className={layout.title}>{product.name}</h1>}
       {product.description && <p className="whitespace-pre-line text-muted-foreground">{product.description}</p>}
-      <ProductPrice variant={variant} showAvailable />
+      <ProductPrice variant={variant} />
       <VariantButtons variants={product.variants} selected={variant?.id} name={product.name} onSelect={(id) => {
         setVariantId(id); setError(false);
       }} />
@@ -50,7 +50,7 @@ export function ProductDetails({ product, initialVariantId, initialMediaId, onCl
           <output>{quantity}</output>
           <button type="button" disabled={quantity >= 999} onClick={() => setQuantity(quantity + 1)} aria-label="Sumar una unidad">+</button>
         </div>
-        <button type="button" className={s.cta} disabled={!variant.available} aria-haspopup="dialog" onClick={() => {
+        <button type="button" className={s.cta} aria-haspopup="dialog" onClick={() => {
           const added = add({
             variantId: variant.id, slug: product.slug, productName: product.name,
             variantName: variant.is_default ? null : storefrontVariantLabel(variant),
@@ -59,7 +59,7 @@ export function ProductDetails({ product, initialVariantId, initialMediaId, onCl
           }, quantity);
           setError(!added);
           if (added) { onClose?.(); openCart?.(); }
-        }}>{variant.available ? "Agregar al carrito" : "Sin stock"}</button>
+        }}>Agregar al carrito</button>
       </div>}
       {error && <p role="alert" className="text-danger-foreground">No se pudo agregar al carrito.</p>}
       {quick && <Link className="ui-link inline-flex min-h-11 items-center gap-2 text-sm" onNavigate={onClose} href={href}>

@@ -22,10 +22,10 @@ type Category = {
   order: number;
 };
 
-export function CategoryAccordion({ categories }: { categories: readonly Category[] }) {
+export function CategoryAccordion({ categories, preview = false }: { categories: readonly Category[]; preview?: boolean }) {
   const [touchLayout, setTouchLayout] = useState(false);
   const widePointer = useSyncExternalStore(subscribeToLayout, () => window.matchMedia(horizontalQuery).matches, () => false);
-  const horizontal = widePointer && !touchLayout;
+  const horizontal = widePointer && !touchLayout && !preview;
   const prefix = useId();
   const [hovered, setHovered] = useState<string | null>(null);
   const [keyboard, setKeyboard] = useState<string | null>(null);
@@ -36,9 +36,9 @@ export function CategoryAccordion({ categories }: { categories: readonly Categor
 
   if (!ordered.length) return null;
 
-  return <section className={styles.section} aria-labelledby={prefix + "-title"}>
+  return <section className={styles.section} data-preview={preview || undefined} aria-labelledby={prefix + "-title"}>
     <h2 id={prefix + "-title"}>En cada momento</h2>
-    <div className={styles.panels} data-touch={touchLayout} onPointerLeave={(event) => {
+    <div className={styles.panels} data-touch={touchLayout || preview} onPointerLeave={(event) => {
       if (event.pointerType === "mouse") setHovered(null);
     }}>
       {ordered.map(({ id, title, description, image, href }) => {

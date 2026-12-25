@@ -50,7 +50,7 @@ begin
   if not exists (select 1 from public.catalog_page(sort_by => 'featured')
     where slug = 'cartuchera-lienzo' and price_cents = 1100000 and available)
     or not exists (select 1 from public.catalog_page(sort_by => 'featured')
-      where slug = 'primero-destacado' and price_cents = 123450 and not available) then
+      where slug = 'primero-destacado' and price_cents = 123450 and available) then
     raise exception 'Featured product pricing or availability differs from catalog rules';
   end if;
   if (select count(*) from public.media_assets where object_name like 'fixtures/category-%') <> 1

@@ -11,15 +11,13 @@ export function catalogFilters(params: RawFilters) {
   return {
     order, category, page,
     query: typeof params.q === "string" ? params.q.trim().slice(0, 100) : "",
-    available: params.disponibles === "1",
   };
 }
 
-export function catalogPageLink(filters: { order: Order; category: string; query: string; available: boolean }, page: number) {
+export function catalogPageLink(filters: { order: Order; category: string; query: string }, page: number) {
   const params = new URLSearchParams();
   if (filters.query) params.set("q", filters.query);
   if (filters.category) params.set("categoria", filters.category);
-  if (filters.available) params.set("disponibles", "1");
   if (filters.order !== "recent") params.set("orden", filters.order);
   if (page > 1) params.set("pagina", String(page));
   const query = params.toString();

@@ -1,53 +1,62 @@
 "use client";
 
-import Image from "next/image";
-import { useRef, useState, type ReactNode } from "react";
+import { useActionState, useState } from "react";
 import type { StorefrontTheme } from "../../../../shared/theme/presets";
-import { ThemeScope } from "../../../../shared/theme/theme-scope";
-import { BrandLogo } from "../../../../shared/ui/brand-logo";
 import { Button } from "../../../../shared/ui/button";
+import { Input } from "../../../../shared/ui/input";
+import { StorefrontBrand } from "../../../(storefront)/_components/storefront-brand";
+import storefront from "../../../(storefront)/_components/storefront.module.css";
+import { ManagementIcon } from "../../_components/management-icon";
+import { ManagementFeedback } from "../../_components/management-page";
+import { StorefrontPreview } from "../../_components/storefront-preview";
 import { ImageUpload } from "../image-upload";
 import { publishSettings } from "./actions";
 
-export function BrandingForm({ children, theme, currentLogo }: {
-  children: ReactNode; theme: StorefrontTheme; currentLogo: string | null;
+export function BrandingForm({ theme, currentLogo, currentPhone }: {
+  theme: StorefrontTheme; currentLogo: string | null; currentPhone: string;
 }) {
-  const form = useRef<HTMLFormElement>(null);
+  const [result, save, pending] = useActionState(publishSettings, {});
+  const [name, setName] = useState(theme.name);
+  const [phone, setPhone] = useState(currentPhone);
   const [logoChange, setLogoChange] = useState<string>();
   const [uploading, setUploading] = useState(false);
-  const [preview, setPreview] = useState<string>();
   const logo = logoChange ?? currentLogo;
+  const preview = { ...theme, name: name.trim() || "Nombre de la tienda" };
 
-  function showPreview() {
-    if (!form.current?.reportValidity()) return;
-    const name = new FormData(form.current).get("name");
-    if (typeof name === "string" && name.trim()) setPreview(name.trim());
-  }
-
-  return (
-    <div className="grid gap-4">
-      <form ref={form} action={publishSettings} className="grid max-w-lg gap-4">
-        {children}
-        <fieldset className="grid gap-2">
-          <legend className="font-semibold">Logo</legend>
-          {logoChange !== undefined && <input type="hidden" name="logo" value={logoChange} />}
-          {logo && <Image src={"/gestion/media/" + logo} width={112} height={112} unoptimized
-            alt="Logo seleccionado" className="h-auto w-28 rounded-card" />}
-          <ImageUpload label="Subir imagen del logo" onUploaded={setLogoChange} onPending={setUploading} />
-          {logo && <Button className="w-fit" variant="secondary" disabled={uploading}
-            onClick={() => setLogoChange("")}>Usar logo predeterminado</Button>}
-        </fieldset>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" disabled={uploading} onClick={showPreview}>Vista previa</Button>
-          <Button type="submit" disabled={uploading}>Publicar ajustes</Button>
+  return <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+    <form action={save} className="grid min-w-0 gap-4">
+      <label className="grid gap-1">Nombre de la tienda
+        <Input name="name" required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} />
+      </label>
+      <label className="grid gap-1">WhatsApp con código de país
+        <Input name="whatsapp" inputMode="tel" pattern="[1-9][0-9]{7,14}" value={phone}
+          placeholder="5491123456789" onChange={(event) => setPhone(event.target.value)} />
+        <span className="text-sm text-muted-foreground">Es el número que recibe los pedidos desde el carrito.</span>
+      </label>
+      <fieldset className="grid gap-2">
+        <legend className="mb-1 font-semibold">Logo</legend>
+        {logoChange !== undefined && <input type="hidden" name="logo" value={logoChange} />}
+        <ImageUpload label="Subir logo" dropzone onUploaded={setLogoChange} onPending={setUploading} />
+        {logo && <Button className="w-fit" variant="secondary" disabled={pending || uploading}
+          onClick={() => setLogoChange("")}>Usar logo predeterminado</Button>}
+      </fieldset>
+      <Button type="submit" disabled={pending || uploading} className="w-fit gap-2">
+        <ManagementIcon name="save" /> {pending ? "Guardando…" : "Guardar datos de la tienda"}
+      </Button>
+      <ManagementFeedback error={result.error && result.message} success={!result.error && result.message} />
+    </form>
+    <div className="grid gap-3">
+      <StorefrontPreview theme={preview} title="Vista previa · Encabezado">
+        <div className={storefront.brand}>
+          <StorefrontBrand theme={preview} logoSrc={logo ? `/gestion/media/${logo}` : undefined} />
         </div>
-      </form>
-      {preview && <ThemeScope theme={theme}>
-        <section aria-label="Vista previa de la tienda" className="grid max-w-lg gap-3 rounded-card border border-border bg-background p-4 text-foreground">
-          {logo ? <Image src={"/gestion/media/" + logo} width={96} height={96} unoptimized alt="" /> : <BrandLogo logo={theme.logo} alt="" />}
-          <h2 className="theme-heading text-2xl">{preview}</h2>
-        </section>
-      </ThemeScope>}
+      </StorefrontPreview>
+      <dl className="grid gap-2 rounded-control border border-border p-3 text-sm">
+        <div><dt className="font-semibold">Nombre en la pestaña</dt><dd className="[overflow-wrap:anywhere]">{preview.name}</dd></div>
+        <div><dt className="font-semibold">Destino de los pedidos</dt>
+          <dd className="[overflow-wrap:anywhere]">{phone.trim() ? `+${phone.trim()}` : "WhatsApp sin configurar"}</dd>
+        </div>
+      </dl>
     </div>
-  );
+  </div>;
 }

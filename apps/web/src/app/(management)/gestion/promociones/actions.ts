@@ -1,6 +1,7 @@
 "use server";
 
-import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { redirect, RedirectType } from "next/navigation";
 import { priceCents, uuidPattern } from "../../../../shared/catalog/management-form";
 import { requireManagementAccess } from "../access";
 
@@ -30,4 +31,17 @@ export async function savePromotion(form: FormData) {
   const result = id ? await client.from("promotions").update(values).eq("id", id).select("id").maybeSingle() :
     await client.from("promotions").insert(values).select("id").single();
   redirect(path + (result.error || !result.data ? "?error=guardado" : "?ok=1"));
+}
+
+export async function deletePromotion(form: FormData) {
+  const client = await requireManagementAccess();
+  const id = form.get("id");
+  if (typeof id !== "string" || !uuidPattern.test(id)) redirect(path + "?error=borrado");
+  const { data, error } = await client.from("promotions").delete().eq("id", id).select("id").maybeSingle();
+  if (error || !data) redirect(path + "?error=borrado");
+  revalidatePath(path);
+  revalidatePath("/");
+  revalidatePath("/catalogo");
+  revalidatePath("/catalogo/[slug]", "page");
+  redirect(path + "?ok=borrado", RedirectType.replace);
 }

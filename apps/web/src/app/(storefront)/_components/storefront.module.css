@@ -19,16 +19,7 @@
   border-bottom: 1px solid var(--border);
 }
 .brand { display: flex; align-items: center; justify-self: start; gap: clamp(.55rem, 1vw, .9rem); min-height: 44px; min-width: 0; }
-.wordmark { position: relative; display: block; width: clamp(9rem, 16vw, 13.25rem); aspect-ratio: 3.45; overflow: hidden; }
-.wordmark img {
-  position: absolute;
-  inset: -35% auto auto -9%;
-  width: 117.65%;
-  height: auto;
-  max-width: none;
-  mix-blend-mode: multiply;
-  clip-path: polygon(7% 8%, 95% 8%, 95% 28.6%, 49% 28.6%, 39% 30%, 34% 34%, 23% 34%, 22% 30.4%, 7% 30.4%);
-}
+.wordmark { display: block; width: clamp(9rem, 16vw, 13.25rem); height: auto; }
 .brandIcon { width: clamp(2.5rem, 4.05vw, 3.9rem); height: auto; flex: none; }
 .navLink { display: flex; align-items: center; min-height: 44px; font-size: .95rem; font-weight: 510; }
 .navLink[aria-current] { color: var(--primary-active); }
@@ -37,7 +28,7 @@
   display: flex; justify-content: space-between; align-items: center; gap: 1rem;
   margin-top: clamp(4rem, 7vw, 7rem); padding-block: 1.25rem; border-top: 1px solid var(--border);
 }
-.footer img { width: 6rem; mix-blend-mode: multiply; }
+.footer img { width: 6rem; height: auto; }
 .sectionHead { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
 .sectionHead a { display: inline-flex; align-items: center; gap: .55rem; text-decoration: underline; text-underline-offset: .3em; }
 .featured { margin-top: clamp(2.5rem, 5vw, 5rem); }

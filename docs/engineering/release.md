@@ -20,7 +20,7 @@
 | `SITE_URL` | Origen HTTPS del dominio público aprobado, sin rutas. |
 | `SUPABASE_URL` | URL HTTPS del proyecto Supabase productivo aprobado. |
 | `SUPABASE_PUBLISHABLE_KEY` | Clave publicable de ese mismo proyecto. |
-| `SUPABASE_SERVICE_ROLE_KEY` | Clave privilegiada del servidor del mismo proyecto, usada por las rutas de media. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Clave privilegiada del servidor del mismo proyecto, usada para media y para crear cuentas de Gestión. |
 
 Mantener las claves fuera de Git, los logs y los comentarios. La clave privilegiada se configura solo para el servidor.
 

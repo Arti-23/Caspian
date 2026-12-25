@@ -4,6 +4,7 @@ import { ManagementFeedback, ManagementPage, ManagementSection } from "../../_co
 import { requireManagementAccess } from "../access";
 import { BannerSettings } from "./banner-settings";
 import { BrandingForm } from "./branding-form";
+import { ManagementAccountForm } from "./management-account-form";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,9 @@ export default async function SettingsPage() {
       {settings.error ? <ManagementFeedback error="No pudimos cargar los datos de la tienda." /> :
         <BrandingForm theme={theme} currentLogo={settings.data?.logo_media_id ?? null}
           currentPhone={settings.data?.whatsapp_number ?? ""} />}
+    </ManagementSection>
+    <ManagementSection title="Cuentas de Gestión" description="Creá una cuenta para otra persona que administra la tienda.">
+      <ManagementAccountForm />
     </ManagementSection>
     <ManagementSection id="fotos-del-hero" title="Fotos del hero"
       description="Ordená hasta cuatro fotos del collage de Inicio con el tirador o las flechas. El título y la descripción se toman de la primera.">

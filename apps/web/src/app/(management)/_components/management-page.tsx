@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Alert } from "../../../shared/ui/alert";
 import { TextLink } from "../../../shared/ui/text-link";
+import accordion from "./management-accordion.module.css";
 import { ManagementIcon } from "./management-icon";
 
 export function ManagementPage({ title, description, back, actions, children }: {
@@ -54,6 +55,26 @@ export function ManagementDisclosure({ label, status, children }: { label: strin
       {status}
     </summary>
     <div className="grid gap-3 border-t border-border p-3">{children}</div>
+  </details>;
+}
+
+export function ManagementAccordionSection({ id, title, description, initiallyOpen, children }: {
+  id?: string;
+  title: string;
+  description: string;
+  initiallyOpen?: boolean;
+  children: ReactNode;
+}) {
+  return <details open={initiallyOpen} className={`group/section min-w-0 rounded-card border border-border bg-card text-card-foreground ${accordion.section}`}>
+    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-card px-4 py-3 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary group-open/section:rounded-b-none sm:px-5 [&::-webkit-details-marker]:hidden">
+      <span className="grid min-w-0 gap-1 [overflow-wrap:anywhere]">
+        <span className="font-semibold">{title}</span>
+        <span className="max-w-prose text-sm text-muted-foreground">{description}</span>
+      </span>
+      <ManagementIcon name="chevron" className="text-muted-foreground group-open/section:rotate-90 motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-in-out" />
+    </summary>
+    {/* A fragment inside the panel opens its ancestor disclosure when followed. */}
+    <div id={id} className="grid gap-3 border-t border-border p-4 sm:p-5">{children}</div>
   </details>;
 }
 

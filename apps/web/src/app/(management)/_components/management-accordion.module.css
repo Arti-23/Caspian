@@ -1,0 +1,30 @@
+@media (prefers-reduced-motion: no-preference) {
+  @supports (interpolate-size: allow-keywords) and selector(::details-content) {
+    .section::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      opacity: 0;
+      overflow: clip;
+      transition:
+        block-size 300ms var(--ease-in-out, ease-in-out),
+        opacity 220ms ease-out,
+        content-visibility 300ms allow-discrete;
+    }
+
+    .section[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section::details-content {
+    opacity: 0;
+    transition: opacity 120ms ease-out, content-visibility 120ms allow-discrete;
+  }
+
+  .section[open]::details-content {
+    opacity: 1;
+  }
+}

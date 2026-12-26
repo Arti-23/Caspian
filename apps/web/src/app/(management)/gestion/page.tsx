@@ -6,7 +6,7 @@ import { requireManagementAccess } from "./access";
 const shortcuts = [
   { title: "Productos", description: "Editá fichas, fotos, precios y estados.", href: "/gestion/catalogo", icon: "product" },
   { title: "Categorías", description: "Creá y editá las categorías del catálogo.", href: "/gestion/categorias", icon: "category" },
-  { title: "Fotos del hero", description: "Cambiá las fotos del bloque superior de Inicio.", href: "/gestion/ajustes#fotos-del-hero", icon: "image" },
+  { title: "Fotos del hero", description: "Cambiá las fotos del bloque superior de Inicio.", href: "/gestion/ajustes?seccion=fotos-del-hero#fotos-del-hero", icon: "image" },
   { title: "Promociones", description: "Gestioná descuentos por producto o categoría.", href: "/gestion/promociones", icon: "promotion" },
   { title: "Ajustes de tienda", description: "Cambiá el nombre, el logo y el WhatsApp.", href: "/gestion/ajustes", icon: "settings" },
 ] as const;

@@ -1,4 +1,8 @@
 const paths = {
+  bagAdd: "M4 8h16l1 13H3L4 8Zm4 0V6a4 4 0 1 1 8 0v2m-4 3v7m-3.5-3.5h7",
+  categories: "M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z",
+  chevronDown: "m6 9 6 6 6-6",
+  check: "m5 12 4 4L19 6",
   arrow: "M3 12h18m-7-7 7 7-7 7",
   close: "M5 5l14 14M5 19 19 5",
   search: "M17.5 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM15.5 15.5 22 22",

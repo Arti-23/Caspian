@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { loadPublicProduct } from "../../../../shared/catalog/public-catalog";
 import { catalogProductPath, privateMetadata, productStructuredData, publicSiteOrigin, serializeStructuredData } from "../../../../shared/catalog/seo";
 import { storefrontMediaPath } from "../../../../shared/catalog/storefront-products";
@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: ProductPageProps) {
   const product = await loadProduct(slug);
   if (!product) return privateMetadata;
   const origin = publicSiteOrigin();
-  const path = catalogProductPath(product.slug);
+  const path = catalogProductPath(product.id);
   return { title: product.name, description: product.description || undefined,
     alternates: { canonical: origin && path ? new URL(path, origin) : undefined } };
 }
@@ -34,7 +34,14 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
   const [{ slug }, query] = await Promise.all([params, searchParams]);
   const product = await loadProduct(slug);
   const origin = publicSiteOrigin();
-  const path = product && catalogProductPath(product.slug);
+  const path = product && catalogProductPath(product.id);
+  if (product && path && product.id !== slug) {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(query)) {
+      for (const part of Array.isArray(value) ? value : value === undefined ? [] : [value]) params.append(key, part);
+    }
+    permanentRedirect(path + (params.size ? "?" + params : ""));
+  }
   const image = product?.media.find((item) => item.kind === "image");
   const structured = product && origin && path ? productStructuredData(product, new URL(path, origin),
     image ? new URL(storefrontMediaPath(image), origin) : undefined) : null;

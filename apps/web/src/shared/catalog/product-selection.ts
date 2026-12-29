@@ -4,8 +4,10 @@ export type PublicVariant = {
   is_default: boolean;
   attributes: Record<string, unknown>;
   price_cents: number;
+  previewPricePending?: boolean;
   original_price_cents: number;
   available: boolean;
+  photo_id?: string | null;
 };
 
 export function selectedProductVariant(variants: readonly PublicVariant[], selectedId?: string) {

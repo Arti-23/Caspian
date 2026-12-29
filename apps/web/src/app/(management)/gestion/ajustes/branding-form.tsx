@@ -7,7 +7,7 @@ import { Input } from "../../../../shared/ui/input";
 import { StorefrontBrand } from "../../../(storefront)/_components/storefront-brand";
 import storefront from "../../../(storefront)/_components/storefront.module.css";
 import { ManagementIcon } from "../../_components/management-icon";
-import { ManagementFeedback } from "../../_components/management-page";
+import { ManagementFeedback, ManagementFields } from "../../_components/management-page";
 import { StorefrontPreview } from "../../_components/storefront-preview";
 import { ImageUpload } from "../image-upload";
 import { publishSettings } from "./actions";
@@ -25,14 +25,16 @@ export function BrandingForm({ theme, currentLogo, currentPhone }: {
 
   return <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
     <form action={save} className="grid min-w-0 gap-4">
-      <label className="grid gap-1">Nombre de la tienda
-        <Input name="name" required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} />
-      </label>
-      <label className="grid gap-1">WhatsApp con código de país
-        <Input name="whatsapp" inputMode="tel" pattern="[1-9][0-9]{7,14}" value={phone}
-          placeholder="5491123456789" onChange={(event) => setPhone(event.target.value)} />
-        <span className="text-sm text-muted-foreground">Es el número que recibe los pedidos desde el carrito.</span>
-      </label>
+      <ManagementFields>
+        <label className="grid gap-1">Nombre de la tienda
+          <Input name="name" required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} />
+        </label>
+        <label className="grid gap-1">WhatsApp con código de país
+          <Input name="whatsapp" inputMode="tel" pattern="[1-9][0-9]{7,14}" value={phone}
+            placeholder="5491123456789" onChange={(event) => setPhone(event.target.value)} />
+          <span className="text-sm text-muted-foreground">Es el número que recibe los pedidos desde el carrito.</span>
+        </label>
+      </ManagementFields>
       <fieldset className="grid gap-2">
         <legend className="mb-1 font-semibold">Logo</legend>
         {logoChange !== undefined && <input type="hidden" name="logo" value={logoChange} />}
@@ -45,7 +47,7 @@ export function BrandingForm({ theme, currentLogo, currentPhone }: {
       </Button>
       <ManagementFeedback error={result.error && result.message} success={!result.error && result.message} />
     </form>
-    <div className="grid gap-3">
+    <div className="grid min-w-0 gap-3">
       <StorefrontPreview theme={preview} title="Vista previa · Encabezado">
         <div className={storefront.brand}>
           <StorefrontBrand theme={preview} logoSrc={logo ? `/gestion/media/${logo}` : undefined} />

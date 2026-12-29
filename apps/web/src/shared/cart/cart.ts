@@ -4,6 +4,7 @@ import { createStore } from "zustand/vanilla";
 type CartProduct = {
   variantId: string;
   slug: string;
+  productId?: string;
   productName: string;
   variantName: string | null;
   unitPriceCents: number;
@@ -56,6 +57,7 @@ export function createCart(storage?: StateStorage) {
         return {
           ...line,
           variantName: line.variantName ?? current.variantName,
+          ...(current.productId && { productId: current.productId }),
           ...(current.imageId && { imageId: current.imageId }),
         };
       });

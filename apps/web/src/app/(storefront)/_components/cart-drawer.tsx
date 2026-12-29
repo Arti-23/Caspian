@@ -16,7 +16,7 @@ export function CartDrawer({ children }: { children: ReactNode }) {
 
   function changeOpen(next: boolean) {
     setOpen(next);
-    if (!next) setCheckoutSession((session) => session + 1);
+    if (next) setCheckoutSession((session) => session + 1);
   }
   return (
     <DialogRoot open={open} onOpenChange={changeOpen}>

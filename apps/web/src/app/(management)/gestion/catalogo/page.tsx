@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { Button } from "../../../../shared/ui/button";
 import { StatusBadge } from "../../../../shared/ui/status-badge";
@@ -6,7 +7,7 @@ import { ManagementIcon } from "../../_components/management-icon";
 import { ManagementFeedback, ManagementPage } from "../../_components/management-page";
 import { ManagementCreateLink } from "../../_components/management-record-card";
 import { requireManagementAccess } from "../access";
-import { moveProductToDraft } from "./actions";
+import { duplicateProduct, moveProductToDraft } from "./actions";
 import { DeleteEntry } from "./delete-entry";
 import { ProductThumbnail } from "./product-thumbnail";
 
@@ -66,6 +67,15 @@ export default async function ProductsPage({ searchParams }: {
                   className="ui-button inline-flex size-11 items-center justify-center">
                   <ManagementIcon name="edit" />
                 </Link>
+                <form action={duplicateProduct}>
+                  <input type="hidden" name="id" value={product.id} />
+                  <input type="hidden" name="revision" value={product.revision} />
+                  <input type="hidden" name="request" value={randomUUID()} />
+                  <Button type="submit" variant="secondary" className="size-11 p-0!"
+                    title="Duplicar como borrador" aria-label={`Duplicar ${product.name} como borrador`}>
+                    <ManagementIcon name="copy" />
+                  </Button>
+                </form>
                 {product.published && <form action={moveProductToDraft}>
                   <input type="hidden" name="id" value={product.id} />
                   <input type="hidden" name="revision" value={product.revision} />

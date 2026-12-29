@@ -4,7 +4,7 @@ import { Input } from "../../../../shared/ui/input";
 import { StatusBadge } from "../../../../shared/ui/status-badge";
 import { ManagementIcon } from "../../_components/management-icon";
 import { ManagementDeleteDialog } from "../../_components/management-delete-dialog";
-import { ManagementFeedback, ManagementPage } from "../../_components/management-page";
+import { ManagementFeedback, ManagementFields, ManagementPage } from "../../_components/management-page";
 import { ManagementCreateCard, ManagementEditActions, ManagementRecordCard } from "../../_components/management-record-card";
 import { requireManagementAccess } from "../access";
 import { deletePromotion, savePromotion } from "./actions";
@@ -21,25 +21,27 @@ function PromotionForm({ products, categories, offer }: { products: Target[]; ca
   const target = offer?.product_id ? "product:" + offer.product_id : offer?.category_id ? "category:" + offer.category_id : "";
   const formId = offer ? `promocion-${offer.id}` : "promocion-nueva";
   return (
-    <div className="grid max-w-lg gap-3">
+    <div className="grid min-w-0 gap-3">
       <form id={formId} action={savePromotion} className="grid gap-3">
         {offer && <input type="hidden" name="id" value={offer.id} />}
-        <label className="grid gap-1">Nombre<Input name="name" maxLength={160} required defaultValue={offer?.name} /></label>
-        <label className="grid gap-1">Aplicar a
-          <select className="ui-field min-h-11 px-3 py-2" name="target" required defaultValue={target}>
-            <option value="">Elegí un producto o categoría</option>
-            <optgroup label="Productos">{products.map(({ id, name }) => <option key={id} value={"product:" + id}>{name}</option>)}</optgroup>
-            <optgroup label="Categorías">{categories.map(({ id, name }) => <option key={id} value={"category:" + id}>{name}</option>)}</optgroup>
-          </select>
-        </label>
-        <label className="grid gap-1">Tipo
-          <select className="ui-field min-h-11 px-3 py-2" name="kind" defaultValue={offer?.discount_kind ?? "percentage"}>
-            <option value="percentage">Porcentaje entero</option><option value="fixed_amount">Monto fijo en ARS</option>
-          </select>
-        </label>
-        <label className="grid gap-1">Valor del descuento
-          <Input name="value" inputMode="decimal" maxLength={12} required defaultValue={value} />
-        </label>
+        <ManagementFields>
+          <label className="grid gap-1">Nombre<Input name="name" maxLength={160} required defaultValue={offer?.name} /></label>
+          <label className="grid gap-1">Aplicar a
+            <select className="ui-field min-h-11 w-full min-w-0 px-3 py-2" name="target" required defaultValue={target}>
+              <option value="">Elegí un producto o categoría</option>
+              <optgroup label="Productos">{products.map(({ id, name }) => <option key={id} value={"product:" + id}>{name}</option>)}</optgroup>
+              <optgroup label="Categorías">{categories.map(({ id, name }) => <option key={id} value={"category:" + id}>{name}</option>)}</optgroup>
+            </select>
+          </label>
+          <label className="grid gap-1">Tipo
+            <select className="ui-field min-h-11 px-3 py-2" name="kind" defaultValue={offer?.discount_kind ?? "percentage"}>
+              <option value="percentage">Porcentaje entero</option><option value="fixed_amount">Monto fijo en ARS</option>
+            </select>
+          </label>
+          <label className="grid gap-1">Valor del descuento
+            <Input name="value" inputMode="decimal" maxLength={12} required defaultValue={value} />
+          </label>
+        </ManagementFields>
         <label className="flex min-h-11 items-center gap-2"><input name="active" type="checkbox" defaultChecked={offer?.active} />Activa</label>
       </form>
       {offer ? <ManagementEditActions formId={formId} label="Guardar promoción" recordName={offer.name}>

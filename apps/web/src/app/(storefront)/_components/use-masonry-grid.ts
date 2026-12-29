@@ -13,7 +13,6 @@ export function useMasonryGrid(order: string, enabled: boolean, animateOnReorder
       return;
     }
     const cards = [...container.querySelectorAll<HTMLElement>(":scope > article")];
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const animations: Animation[] = [];
     container.dataset.packed = "true";
     const step = Number.parseFloat(getComputedStyle(container).gridAutoRows);
@@ -31,7 +30,7 @@ export function useMasonryGrid(order: string, enabled: boolean, animateOnReorder
         const x = card.offsetLeft;
         const y = card.offsetTop;
         layout.set(card, { x, y });
-        if (animate && !reduce && before && (before.x !== x || before.y !== y)) {
+        if (animate && before && (before.x !== x || before.y !== y)) {
           animations.push(card.animate([
             { transform: "translate(" + (before.x - x) + "px, " + (before.y - y) + "px)", opacity: .65 },
             { transform: "none", opacity: 1 },

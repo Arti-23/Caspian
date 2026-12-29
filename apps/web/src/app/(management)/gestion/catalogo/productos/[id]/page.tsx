@@ -5,12 +5,12 @@ import { loadPublicStore } from "../../../../../../shared/catalog/public-store";
 import { Button } from "../../../../../../shared/ui/button";
 import { StatusBadge } from "../../../../../../shared/ui/status-badge";
 import { ManagementIcon } from "../../../../_components/management-icon";
-import { ManagementFeedback, ManagementPage, ManagementSection } from "../../../../_components/management-page";
+import { ManagementFeedback, ManagementPage } from "../../../../_components/management-page";
 import { requireManagementAccess } from "../../../access";
 import { duplicateProduct } from "../../actions";
 import { DeleteEntry } from "../../delete-entry";
 import { ProductEditor } from "./editor";
-import { ProductMediaForm, type ProductAsset } from "./product-media-form";
+import type { ProductAsset } from "./product-media-form";
 
 export const dynamic = "force-dynamic";
 
@@ -22,14 +22,15 @@ export default async function ProductPage({ params, searchParams }: {
   const { duplicado, archivos } = await searchParams;
   const create = id === "nuevo";
   if (!create && !uuidPattern.test(id)) notFound();
-  const [categories, product, { theme }] = await Promise.all([
-    client.from("categories").select("id,name").order("name"),
+  const [categories, product, { theme }, promotions] = await Promise.all([
+    client.from("categories").select("id,name,published").order("name"),
     create ? null : client.from("products")
-      .select("id,name,slug,description,published,revision,variants(id,name,attributes,price_cents,is_default),product_categories(category_id),product_media(media_id,media_assets(id,alt_text,kind))")
+      .select("id,name,description,published,revision,product_information,variants(id,name,attributes,price_cents,is_default,commercial_enabled,photo_id),product_categories(category_id),product_media(media_id,media_assets(id,alt_text,kind))")
       .eq("id", id).order("created_at", { referencedTable: "variants" }).order("id", { referencedTable: "variants" })
       .order("position", { referencedTable: "product_media" }).maybeSingle()
       .overrideTypes<{ product_media: { media_id: string; media_assets: ProductAsset | null }[] }>(),
     loadPublicStore(),
+    client.from("promotions").select("product_id,category_id,discount_kind,discount_value").eq("active", true),
   ]);
   const failed = categories.error || product?.error;
   if (!failed && !create && !product?.data) notFound();
@@ -48,17 +49,11 @@ export default async function ProductPage({ params, searchParams }: {
       {failed ? <ManagementFeedback error="No pudimos cargar el producto." /> : (
         <>
           <ProductEditor product={product?.data ?? undefined} categories={categories.data ?? []} theme={theme}
-            initialVariants={product?.data?.variants ?? []} initialAssets={assets}
+            promotions={promotions.data ?? []} initialVariants={product?.data?.variants ?? []} initialAssets={assets}
             categoryIds={(product?.data?.product_categories ?? []).map((link) => link.category_id)} />
           {product?.data && (
-            <ManagementSection id="multimedia" title="Fotos y videos">
-              <ProductMediaForm key={product.data.id + ":" + product.data.revision} id={product.data.id}
-                revision={product.data.revision} assets={assets} />
-            </ManagementSection>
-          )}
-          {product?.data && (
             <div className="flex flex-wrap gap-3">
-              <form action={duplicateProduct}>
+              <form action={duplicateProduct} data-editor-exit>
                 <input type="hidden" name="id" value={product.data.id} />
                 <input type="hidden" name="revision" value={product.data.revision} />
                 <input type="hidden" name="request" value={randomUUID()} />

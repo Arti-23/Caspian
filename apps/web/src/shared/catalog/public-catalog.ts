@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
+import { uuidPattern } from "./management-form";
 import { cache } from "react";
 import { supabaseConfig } from "../supabase/config";
 import type { catalogFilters } from "./public-filters";
@@ -23,12 +24,18 @@ function publicCatalogClient() {
   });
 }
 
-export const loadPublicProduct = cache(async (slug: string) => {
+export const loadPublicProduct = cache(async (identifier: string) => {
   const client = publicCatalogClient();
   if (!client) {
     if (process.env.NODE_ENV !== "development") return undefined;
     const { sampleProducts } = await import("./storefront-sample");
-    return sampleProducts.find((product) => product.slug === slug) ?? null;
+    return sampleProducts.find((product) => product.id === identifier || product.slug === identifier) ?? null;
+  }
+  let slug = identifier;
+  if (uuidPattern.test(identifier)) {
+    const lookup = await client.from("products").select("slug").eq("id", identifier).eq("published", true).maybeSingle();
+    if (lookup.error) return undefined;
+    slug = lookup.data?.slug ?? identifier;
   }
   const { data, error } = await client.rpc("catalog_product", { product_slug: slug });
   return error ? undefined : data as StorefrontProduct | null;

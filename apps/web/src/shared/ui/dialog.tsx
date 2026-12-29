@@ -70,12 +70,13 @@ export function DialogContent({
   initialFocus?: "first-control" | "title";
   children: ReactNode;
   className?: string;
-  placement?: "center" | "right";
+  placement?: "center" | "left" | "right";
   headerAction?: ReactNode;
 }) {
   const { open, changeOpen, trigger } = useDialog();
   const container = useThemePortal();
   const dialog = useRef<HTMLDialogElement>(null);
+  const drawer = placement !== "center";
   const heading = useRef<HTMLHeadingElement>(null);
   const startedOutside = useRef(false);
   const titleId = useId();
@@ -85,17 +86,42 @@ export function DialogContent({
     const modal = dialog.current;
     if (!modal) return;
 
-    if (open && !modal.open) {
-      modal.showModal();
-      if (initialFocus === "title") heading.current?.focus({ preventScroll: true });
-    } else if (!open && modal.open) {
-      modal.close();
+    if (open) {
+      if (!modal.open) {
+        if (drawer && !document.querySelector(".ui-dialog[open]")) {
+          const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+          document.body.style.setProperty("--drawer-scrollbar-width", `${scrollbarWidth}px`);
+        }
+        modal.showModal();
+        if (initialFocus === "title") heading.current?.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (!modal.open) return;
+
+    function finishClose() {
+      modal?.close();
       trigger.current?.focus({ preventScroll: true });
     }
-  }, [container, initialFocus, open, trigger]);
+    if (!drawer || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      finishClose();
+      return;
+    }
+
+    const panel = modal.firstElementChild;
+    function onSlideEnd(event: Event) {
+      if (event.target === panel && (event as TransitionEvent).propertyName === "transform") finishClose();
+    }
+    panel?.addEventListener("transitionend", onSlideEnd);
+    // Also close when a transition never starts (for example, a close before the first paint).
+    const fallback = window.setTimeout(finishClose, 550);
+    return () => {
+      panel?.removeEventListener("transitionend", onSlideEnd);
+      window.clearTimeout(fallback);
+    };
+  }, [container, drawer, initialFocus, open, trigger]);
 
   if (!container) return null;
-  const drawer = placement === "right";
   const headingContent = (
     <>
       <h2 id={titleId} ref={heading} tabIndex={initialFocus === "title" ? -1 : undefined}
@@ -107,6 +133,8 @@ export function DialogContent({
   return createPortal(
     <dialog
       ref={dialog}
+      data-side={drawer ? placement : undefined}
+      data-visible={drawer && open ? "" : undefined}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => {
@@ -123,12 +151,12 @@ export function DialogContent({
         if (dismissOnOutside && startedOutside.current && event.target === event.currentTarget) changeOpen(false);
         startedOutside.current = false;
       }}
-      className={`ui-dialog fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-transparent text-card-foreground ${drawer
-        ? "group justify-end open:flex backdrop:opacity-0 open:backdrop:opacity-100 motion-safe:transition-[display,overlay] motion-safe:transition-discrete motion-safe:duration-300 motion-safe:backdrop:transition-[opacity,display,overlay] motion-safe:backdrop:transition-discrete motion-safe:backdrop:duration-300 starting:open:backdrop:opacity-0"
-        : "place-items-center p-4 open:grid"}`}
+      className={`ui-dialog fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-transparent text-card-foreground ${drawer
+        ? "ui-drawer open:flex"
+        : "place-items-center overflow-hidden p-4 open:grid"}`}
     >
       {drawer ? (
-        <div className={`grid h-full w-[calc(100%_-_2.75rem)] translate-x-full grid-rows-[auto_minmax(0,1fr)] bg-card shadow-overlay group-open:translate-x-0 motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out starting:group-open:translate-x-full sm:w-full sm:max-w-lg ${className}`}>
+        <div className={`ui-drawer-panel grid h-full w-[calc(100%_-_2.75rem)] grid-rows-[auto_minmax(0,1fr)] bg-card shadow-overlay sm:w-full sm:max-w-lg ${className}`}>
           <header className="flex items-center justify-between gap-4 border-b border-border px-4 py-3 sm:px-6 sm:py-4">
             <div>{headingContent}</div>
             {headerAction}

@@ -16,10 +16,10 @@ function form(values) {
 }
 
 test("convierte precios y guarda la variante como disponible sin un control de stock", () => {
-  const data = form({ name: "Neceser", slug: "neceser", mode: "simple", variantCount: "1",
+  const data = form({ name: "Neceser", mode: "simple", variantCount: "1",
     "variant-0-price": "1400,05", published: "on" });
   assert.deepEqual(parseProductForm(data).variants, [{
-    id: null, name: "Estándar", attributes: {}, price_cents: 140005, available: true,
+    id: null, name: "Estándar", attributes: {}, price_cents: 140005, available: true, commercial_enabled: true, photo_id: null,
   }]);
   data.set("variant-0-price", "-11");
   assert.equal(parseProductForm(data), undefined);
@@ -28,4 +28,15 @@ test("convierte precios y guarda la variante como disponible sin un control de s
   assert.equal(parseProductForm(data), undefined);
   data.delete("published");
   assert.deepEqual(parseProductForm(data).variants, []);
+});
+
+test("distingue variantes que se ofrecen de productos hechos a pedido", () => {
+  const data = form({ name: "Bolsa", mode: "variants", variantCount: "1",
+    "variant-0-name": "Rosa", "variant-0-price": "1400", "variant-0-offer": "disabled" });
+  assert.equal(parseProductForm(data).variants[0].commercial_enabled, false);
+  assert.equal(parseProductForm(data).variants[0].available, true);
+  data.set("published", "on");
+  assert.equal(parseProductForm(data), undefined);
+  data.set("variant-0-offer", "enabled");
+  assert.equal(parseProductForm(data).variants[0].commercial_enabled, true);
 });

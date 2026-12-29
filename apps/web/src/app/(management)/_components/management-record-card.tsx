@@ -30,7 +30,7 @@ export function ManagementCreateCard({ title, description, children }: {
 export function ManagementCreateLink({ title, description, href }: { title: string; description: string; href: string }) {
   return <Link href={href} className={`${createSurface} border border-primary`}>
     <CreateLabel title={title} description={description} />
-    <ManagementIcon name="arrow" className="motion-safe:transition-transform motion-safe:group-hover:translate-x-1" />
+    <ManagementIcon name="arrow" className="transition-transform group-hover:translate-x-1" />
   </Link>;
 }
 

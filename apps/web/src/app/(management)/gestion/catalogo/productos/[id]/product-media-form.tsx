@@ -15,12 +15,13 @@ export function ProductMediaFields({ items, setItems, onPending, allowVideos = f
   allowVideos?: boolean;
 }) {
   const [uploading, setUploading] = useState(false);
+  const [dragged, setDragged] = useState<string>();
   const primary = items.find((asset) => asset.kind === "image")?.id;
 
-  function move(index: number, direction: number) {
+  function moveTo(index: number, destination: number) {
     const next = [...items];
     const [asset] = next.splice(index, 1);
-    next.splice(index + direction, 0, asset);
+    next.splice(destination, 0, asset);
     setItems(next);
   }
 
@@ -36,7 +37,22 @@ export function ProductMediaFields({ items, setItems, onPending, allowVideos = f
     {items.length > 0 && <ol className="grid gap-2">
       {items.map((asset, index) => {
         const label = asset.alt_text || (asset.kind === "video" ? "Video " : "Imagen ") + (index + 1);
-        return <li key={asset.id} className="flex flex-wrap items-center gap-3 rounded-control border border-border p-2">
+        return <li key={asset.id} className="flex flex-wrap items-center gap-3 rounded-control border border-border p-2"
+          onDragOver={(event) => { if (dragged && dragged !== asset.id && !uploading) event.preventDefault(); }}
+          onDrop={(event) => {
+            const from = items.findIndex(({ id }) => id === dragged);
+            if (from < 0 || uploading) return;
+            event.preventDefault();
+            moveTo(from, index);
+            setDragged(undefined);
+          }}>
+          <span draggable={!uploading} aria-hidden="true" title="Arrastrar para reordenar"
+            className="cursor-grab select-none text-muted-foreground"
+            onDragStart={(event) => {
+              event.dataTransfer.setData("text/plain", asset.id);
+              event.dataTransfer.effectAllowed = "move";
+              setDragged(asset.id);
+            }} onDragEnd={() => setDragged(undefined)}>⠿</span>
           <input type="hidden" name="media" value={asset.id} />
           {asset.kind === "image" && <Image src={`/gestion/media/${asset.id}`} alt="" width={56} height={56}
             unoptimized className="size-14 shrink-0 rounded-control bg-muted object-cover" />}
@@ -46,14 +62,16 @@ export function ProductMediaFields({ items, setItems, onPending, allowVideos = f
             {label}
             {asset.id === primary && <span className="block text-muted-foreground">Imagen principal</span>}
           </div>
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1">
+            {asset.kind === "image" && asset.id !== primary && <Button variant="secondary"
+              disabled={uploading} onClick={() => moveTo(index, 0)}>Hacer principal</Button>}
             {items.length > 1 && <>
               <Button type="button" variant="secondary" className="size-11 p-0!" title="Subir en el orden"
-                aria-label={`Subir ${label} en el orden`} onClick={() => move(index, -1)} disabled={uploading || index === 0}>
+                aria-label={`Subir ${label} en el orden`} onClick={() => moveTo(index, index - 1)} disabled={uploading || index === 0}>
                 <ManagementIcon name="up" />
               </Button>
               <Button type="button" variant="secondary" className="size-11 p-0!" title="Bajar en el orden"
-                aria-label={`Bajar ${label} en el orden`} onClick={() => move(index, 1)} disabled={uploading || index === items.length - 1}>
+                aria-label={`Bajar ${label} en el orden`} onClick={() => moveTo(index, index + 1)} disabled={uploading || index === items.length - 1}>
                 <ManagementIcon name="down" />
               </Button>
             </>}

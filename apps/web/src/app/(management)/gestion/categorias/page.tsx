@@ -3,7 +3,7 @@ import { Button } from "../../../../shared/ui/button";
 import { Input } from "../../../../shared/ui/input";
 import { StatusBadge } from "../../../../shared/ui/status-badge";
 import { ManagementIcon } from "../../_components/management-icon";
-import { ManagementFeedback, ManagementPage } from "../../_components/management-page";
+import { ManagementFeedback, ManagementFields, ManagementPage } from "../../_components/management-page";
 import { ManagementCreateCard, ManagementEditActions, ManagementRecordCard } from "../../_components/management-record-card";
 import { requireManagementAccess } from "../access";
 import { saveCategory } from "../catalogo/actions";
@@ -16,14 +16,16 @@ type Category = { id: string; revision: number; name: string; slug: string; publ
 function CategoryForm({ category }: { category?: Category }) {
   const formId = category ? `categoria-${category.id}` : "categoria-nueva";
   return (
-    <div className="grid max-w-xl gap-3">
+    <div className="grid min-w-0 gap-3">
       <form id={formId} action={saveCategory} className="grid gap-3">
         {category && <input name="id" type="hidden" value={category.id} />}
         {category && <input name="revision" type="hidden" value={category.revision} />}
-        <label className="grid gap-1">Nombre<Input name="name" required maxLength={160} defaultValue={category?.name} /></label>
-        <label className="grid gap-1">Slug
-          <Input name="slug" required maxLength={120} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" defaultValue={category?.slug} />
-        </label>
+        <ManagementFields>
+          <label className="grid gap-1">Nombre<Input name="name" required maxLength={160} defaultValue={category?.name} /></label>
+          <label className="grid gap-1">Slug
+            <Input name="slug" required maxLength={120} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" defaultValue={category?.slug} />
+          </label>
+        </ManagementFields>
         <label className="flex min-h-11 items-center gap-2">
           <input type="checkbox" name="published" defaultChecked={category?.published} /> Publicada
         </label>

@@ -64,7 +64,7 @@ export function ItemCarousel({ title, children, wide = false }: { title: string;
       </div>
       <ul ref={track} id={trackId} aria-labelledby={titleId} tabIndex={items.length > 1 ? 0 : undefined}
         onKeyDown={navigate}
-        className="flex min-w-0 snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain px-1 pt-1 pb-3 [scroll-padding-inline:0.25rem] focus-visible:outline-2 focus-visible:outline-primary motion-safe:scroll-smooth">
+        className="flex min-w-0 snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain px-1 pt-1 pb-3 [scroll-padding-inline:0.25rem] focus-visible:outline-2 focus-visible:outline-primary scroll-smooth">
         {items.map((item, index) => (
           <li key={index} className={wide ? "min-w-0 shrink-0 basis-[86%] snap-start sm:basis-[calc((100%_-_1rem)/2)]"
             : "min-w-0 shrink-0 basis-[77%] snap-start sm:basis-[calc((100%_-_1rem)/2)] lg:basis-[calc((100%_-_2rem)/3)]"}>

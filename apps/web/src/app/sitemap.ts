@@ -18,11 +18,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const sitemapLimit = 50_000;
   let after = "";
   while (entries.length < sitemapLimit) {
-    const { data, error } = await client.from("products").select("slug").eq("published", true)
+    const { data, error } = await client.from("products").select("id,slug").eq("published", true)
       .gt("slug", after).order("slug").limit(batchSize);
     if (error) throw new Error("No se pudo generar el sitemap del catálogo", { cause: error });
-    for (const { slug } of data) {
-      const path = catalogProductPath(slug);
+    for (const { id } of data) {
+      const path = catalogProductPath(id);
       if (path) entries.push({ url: new URL(path, origin).href });
     }
     if (data.length < batchSize) break;

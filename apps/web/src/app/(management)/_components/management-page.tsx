@@ -11,7 +11,7 @@ export function ManagementPage({ title, description, back, actions, children }: 
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  return <main className="mx-auto grid w-full max-w-6xl min-w-0 gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+  return <main className="mx-auto grid w-full max-w-[92rem] min-w-0 gap-6 px-4 py-6 sm:px-6 lg:px-[clamp(1.75rem,2.7vw,2.75rem)] lg:py-8">
     <header className="grid gap-3 border-b border-border pb-4">
       {back && <TextLink href={back.href} className="inline-flex min-h-11 w-fit items-center gap-1 rounded-control pr-2 text-sm">
         <ManagementIcon name="chevron" className="size-4! rotate-180" /> {back.label}
@@ -26,6 +26,12 @@ export function ManagementPage({ title, description, back, actions, children }: 
     </header>
     {children}
   </main>;
+}
+
+export function ManagementFields({ children }: { children: ReactNode }) {
+  return <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,max(16rem,calc((100%_-_.75rem)/2))),1fr))] items-start gap-3 [&>*]:min-w-0">
+    {children}
+  </div>;
 }
 
 export function ManagementSection({ id, title, description, actions, children }: {
@@ -71,7 +77,7 @@ export function ManagementAccordionSection({ id, title, description, initiallyOp
         <span className="font-semibold">{title}</span>
         <span className="max-w-prose text-sm text-muted-foreground">{description}</span>
       </span>
-      <ManagementIcon name="chevron" className="text-muted-foreground group-open/section:rotate-90 motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-in-out" />
+      <ManagementIcon name="chevron" className="text-muted-foreground group-open/section:rotate-90 transition-transform duration-300 ease-in-out" />
     </summary>
     {/* A fragment inside the panel opens its ancestor disclosure when followed. */}
     <div id={id} className="grid gap-3 border-t border-border p-4 sm:p-5">{children}</div>

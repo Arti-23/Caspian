@@ -1,32 +1,47 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
-import { parseVariantAttributes, priceCents, suggestProductSlug } from "../../../../../../shared/catalog/management-form";
+import { SpecificationFields } from "./specification-fields";
+import { ProductCategoryField } from "./product-category-field";
+import { HighlightFields } from "./highlight-fields";
+import { AttributeDisplayFields } from "./attribute-display-fields";
+import { attributeGroups } from "../../../../../../shared/catalog/attribute-display";
+import styles from "./editor.module.css";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { parseVariantAttributes, priceCents } from "../../../../../../shared/catalog/management-form";
+import { affectsPrice, inheritSharedPrices, sharedPricing, withPriceRules } from "../../../../../../shared/catalog/product-pricing";
+import { PriceField, VariantMatrix } from "./variant-matrix";
+import { ProductLivePreview } from "./product-live-preview";
+import { EditorNavigation, ProductReview, reviewStep, type ReviewItem } from "./editor-navigation";
+import { blankVariant, draftAttributeGroups, inspectAttributeDrafts, reconcileVariants, type AttributeDraft, type VariantRow } from "../../../../../../shared/catalog/product-combinations";
 import type { CatalogItem } from "../../../../../../shared/catalog/public-catalog";
 import type { Theme } from "../../../../../../shared/theme/presets";
 import { Button } from "../../../../../../shared/ui/button";
 import { Input } from "../../../../../../shared/ui/input";
-import { TextLink } from "../../../../../../shared/ui/text-link";
 import { DialogClose, DialogContent, DialogRoot } from "../../../../../../shared/ui/dialog";
-import { ManagementDeleteDialog } from "../../../../_components/management-delete-dialog";
 import { ManagementIcon } from "../../../../_components/management-icon";
-import { ManagementSection } from "../../../../_components/management-page";
-import { ProductCardPreview } from "../../../../_components/storefront-preview";
+import { ManagementFields, ManagementSection } from "../../../../_components/management-page";
+import type { StorefrontProduct } from "../../../../../../shared/catalog/storefront-products";
 import { saveProduct } from "../../actions";
 import { ProductMediaFields, type ProductAsset } from "./product-media-form";
 
-type Variant = { id: string; name: string; attributes: Record<string, unknown>; price_cents: number };
-type Product = { id: string; name: string; slug: string; description: string; published: boolean; revision: number };
-type Category = { id: string; name: string };
-type Row = { key: number; id?: string; name: string; attributes: string; price: string };
+type Variant = { id: string; name: string; attributes: Record<string, unknown>; price_cents: number; commercial_enabled: boolean; photo_id: string | null };
+type Product = { id: string; name: string; description: string; published: boolean; revision: number; product_information?: Pick<StorefrontProduct, "attribute_display" | "summary" | "highlights" | "specifications" | "care" | "delivery"> & { detailed_description?: boolean } };
+type Category = { id: string; name: string; published: boolean };
+type Promotion = { product_id: string | null; category_id: string | null; discount_kind: string; discount_value: number };
 
-const blank = (key: number): Row => ({ key, name: "", attributes: "", price: "" });
+function serializeAttributes(row: VariantRow) {
+  const options = Object.entries(row.attributes).map(([key, value]) => key + ": " + value);
+  if (row.specifics) options.push(row.specifics);
+  return options.join("\n");
+}
 
-const choiceClass = "flex min-h-15 cursor-pointer items-start gap-3 rounded-control border border-border p-3 has-checked:border-primary has-checked:bg-selection";
+function variantCount(count: number) {
+  return count + (count === 1 ? " variante" : " variantes");
+}
 
-export function ProductEditor({ product, initialVariants, initialAssets, categories, categoryIds, theme }: {
+export function ProductEditor({ product, initialVariants, initialAssets, categories, categoryIds, promotions, theme }: {
   product?: Product; initialVariants: (Variant & { is_default: boolean })[];
-  initialAssets: ProductAsset[]; categories: Category[]; categoryIds: string[]; theme: Theme;
+  initialAssets: ProductAsset[]; categories: Category[]; categoryIds: string[]; promotions: Promotion[]; theme: Theme;
 }) {
   const [message, action, pending] = useActionState(saveProduct, "");
   const feedback = useRef<HTMLParagraphElement>(null);
@@ -34,177 +49,378 @@ export function ProductEditor({ product, initialVariants, initialAssets, categor
     if (message && !pending) feedback.current?.focus();
   }, [message, pending]);
   const [uploading, setUploading] = useState(false);
-  const [images, setImages] = useState<ProductAsset[]>([]);
-  const [previewFeatured, setPreviewFeatured] = useState(false);
+  const [images, setImages] = useState<ProductAsset[]>(initialAssets);
+  const [showPreview, setShowPreview] = useState(false);
+  const [section, setSection] = useState(0);
+  const [reviewed, setReviewed] = useState(false);
+  const editor = useRef<HTMLDivElement>(null);
   const [name, setName] = useState(product?.name ?? "");
-  const [customSlug, setCustomSlug] = useState(product?.slug);
-  const urlDetails = useRef<HTMLDetailsElement>(null);
-  const slug = customSlug ?? suggestProductSlug(name);
   const [description, setDescription] = useState(product?.description ?? "");
+  const [summaryText, setSummary] = useState(product?.product_information?.summary ?? "");
+  const [detailedDescription, setDetailedDescription] = useState(() =>
+    product?.product_information?.detailed_description ?? Boolean(product?.product_information?.summary?.trim()));
+  const descriptionId = useId();
+  const summaryHintId = useId();
+  const summary = detailedDescription ? summaryText : "";
+  const [highlights, setHighlights] = useState(product?.product_information?.highlights ?? "");
+  const [care, setCare] = useState(product?.product_information?.care ?? "");
+  const [delivery, setDelivery] = useState(product?.product_information?.delivery ?? "");
+  const [specifications, setSpecifications] = useState(Object.entries(product?.product_information?.specifications ?? {})
+    .map(([key, value]) => key + ": " + String(value)).join("\n"));
   const [published, setPublished] = useState(product?.published ?? false);
   const [selected, setSelected] = useState(categoryIds);
-  const [simple, setSimple] = useState(!product || initialVariants.some((variant) => variant.is_default));
-  const [confirmSimple, setConfirmSimple] = useState(false);
-  const [rows, setRows] = useState<Row[]>(() => initialVariants.length ? initialVariants.map((variant, key) => ({
-    key, id: variant.id, name: variant.name,
+  const [simple, setSimple] = useState(!initialVariants.length || initialVariants.some((variant) => variant.is_default));
+  const display = product?.product_information?.attribute_display;
+  const configured = new Set(display?.map(({ key }) => key));
+  const hasOption = (key: string) => display ? configured.has(key) :
+    initialVariants.every((variant) => Object.hasOwn(variant.attributes, key));
+  const [rows, setRows] = useState<VariantRow[]>(() => initialVariants.length ? initialVariants.map((variant, key) => ({
+    key, id: variant.id, name: variant.name, enabled: variant.commercial_enabled, photo: variant.photo_id ?? "",
     price: (variant.price_cents / 100).toFixed(2).replace(".", ","),
-    attributes: Object.entries(variant.attributes).map(([attribute, value]) => attribute + ": " + String(value)).join("\n"),
-  })) : [blank(0)]);
-  const sequence = useRef(rows.length);
-  const visible = simple ? rows.slice(0, 1) : rows;
-  const preview: CatalogItem = {
-    id: "preview", slug: slug || "vista-previa", name: name.trim() || "Nombre del producto", description,
-    variants: visible.flatMap((row, index) => {
-      const price = priceCents(row.price.trim());
-      if (price === undefined) return [];
-      return [{
-        id: String(row.key), name: simple ? "Estándar" : row.name.trim() || `Variante ${index + 1}`,
-        attributes: simple ? {} : parseVariantAttributes(row.attributes.trim()) ?? {},
-        price_cents: price, original_price_cents: price, is_default: simple, available: true,
-      }];
-    }),
-    media: (product ? initialAssets : images).flatMap(({ id, kind, alt_text }) =>
-      kind ? [{ id, kind, alt_text, src: `/gestion/media/${id}` }] : []),
-  };
+    attributes: Object.fromEntries(Object.entries(variant.attributes).filter(([label]) => hasOption(label))
+      .map(([label, value]) => [label.trim().toLowerCase(), String(value)])),
+    specifics: Object.entries(variant.attributes).filter(([label]) => !hasOption(label))
+      .map(([label, value]) => label + ": " + String(value)).join("\n"),
+  })) : [blankVariant(0)]);
+  const [attributeDrafts, setAttributeDrafts] = useState(() => draftAttributeGroups(
+    withPriceRules(attributeGroups(initialVariants, display).filter(({ key }) => hasOption(key)), rows),
+  ));
+  const [replacement, setReplacement] = useState<ReturnType<typeof reconcileVariants>>();
+  const [confirmSimple, setConfirmSimple] = useState(false);
+  const attributeError = inspectAttributeDrafts(attributeDrafts).error;
+  const imageOptions = images.filter((image) => image.kind === "image");
+  const imageIds = new Set(imageOptions.map(({ id }) => id));
+  const offeredRows = rows.filter((row) => simple || row.enabled);
+  const primaryPrice = rows[0]?.price ?? "";
 
-  function change(key: number, update: Partial<Row>) {
-    setRows((current) => current.map((row) => row.key === key ? { ...row, ...update } : row));
+  function updatePrice(price: string) {
+    setRows(rows.map((row) => ({ ...row, price })));
   }
 
+  function useSinglePrice() {
+    setRows([{ ...blankVariant(0), id: rows[0]?.id, price: primaryPrice }]);
+    setSimple(true);
+    setAttributeDrafts([]);
+  }
+
+  function applyVariants(next: ReturnType<typeof reconcileVariants>) {
+    setSimple(false);
+    setRows(next.rows);
+    setAttributeDrafts(next.groups);
+    setReplacement(undefined);
+  }
+
+  function changeAttributes(next: AttributeDraft[]) {
+    if (!next.length) {
+      if (attributeDrafts.some((group) => group.sourceKey)) useSinglePrice();
+      else setAttributeDrafts([]);
+      return;
+    }
+    const plan = inspectAttributeDrafts(next);
+    if (!plan.combinations) {
+      setAttributeDrafts(next);
+      return;
+    }
+    const sameOptions = next.length === attributeDrafts.length && next.every((group) => {
+      const stored = attributeDrafts.find(({ uid }) => uid === group.uid);
+      return stored && group.key === stored.key && stored.options.length === group.options.length &&
+        group.options.every((option, index) => stored.options[index].uid === option.uid && stored.options[index].value === option.value);
+    });
+    if (sameOptions) {
+      if (next.some((group, index) => affectsPrice(group) !== affectsPrice(attributeDrafts[index]))) {
+        setRows(inheritSharedPrices(next, rows));
+      }
+      setAttributeDrafts(next);
+      return;
+    }
+    const result = reconcileVariants(next, plan.combinations, rows, simple);
+    // Removing a group or option has its own confirmation. Also protect older, manually named rows.
+    const removedOption = next.length < attributeDrafts.length || next.some((group) =>
+      group.options.length < (attributeDrafts.find((current) => current.uid === group.uid)?.options.length ?? 0));
+    if (!removedOption && !simple && result.removed.length) setReplacement(result);
+    else applyVariants(result);
+  }
+
+  function goTo(index: number) {
+    setShowPreview(false);
+    setSection(index);
+    if (index === reviewStep) setReviewed(true);
+    requestAnimationFrame(() => {
+      const panel = editor.current?.querySelector<HTMLElement>('[data-editor-section="' + index + '"]');
+      panel?.focus({ preventScroll: true });
+      const top = editor.current?.getBoundingClientRect().top ?? 0;
+      if (top < 64) editor.current?.scrollIntoView({ block: "start" });
+    });
+  }
+
+  function togglePreview(open: boolean) {
+    setShowPreview(open);
+    requestAnimationFrame(() => editor.current?.scrollIntoView({ block: "start" }));
+  }
+
+  const snapshot = JSON.stringify({ name, description, summary, detailedDescription, highlights, care, delivery, specifications, published,
+    selected, simple, rows, attributeDrafts, images: images.map(({ id }) => id) });
+  const initialSnapshot = useRef(snapshot);
+  const dirty = initialSnapshot.current !== snapshot;
+
+  useEffect(() => {
+    if (!dirty || pending) return;
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+    function warnNavigation(event: Event) {
+      if (!window.confirm("Hay cambios sin guardar. ¿Querés salir del editor?")) event.preventDefault();
+    }
+    function warnSubmit(event: Event) {
+      if (event.target instanceof HTMLFormElement && event.target.hasAttribute("data-editor-exit")) warnNavigation(event);
+    }
+    window.addEventListener("beforeunload", warn);
+    window.addEventListener("management:navigate", warnNavigation);
+    document.addEventListener("submit", warnSubmit, true);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      window.removeEventListener("management:navigate", warnNavigation);
+      document.removeEventListener("submit", warnSubmit, true);
+    };
+  }, [dirty, pending]);
+  const activePromotions = promotions.filter(({ product_id, category_id }) =>
+    (product_id && product_id === product?.id) ||
+    (category_id && selected.includes(category_id) && categories.some(({ id, published }) => id === category_id && published)));
+  const parsedAttributes = new Map(rows.map((row) => [row.key, parseVariantAttributes(serializeAttributes(row))]));
+  const invalidDetails = new Set(rows.filter((row) => !parsedAttributes.get(row.key)).map((row) => row.key));
+  const previewAttributeDisplay = attributeGroups(simple ? [] : rows, attributeDrafts.map((group) => ({
+    key: group.key.trim().toLowerCase(), label: group.label || group.key.trim(), kind: group.kind, affectsPrice: affectsPrice(group),
+    options: group.options.map(({ value, description, swatch, imageId }) => ({
+      value: value.trim(), description, swatch: group.kind === "color" ? swatch : undefined,
+      imageId: group.kind === "pattern" && imageId && imageIds.has(imageId) ? imageId : undefined,
+    })),
+  })));
+  const attributeDisplay = JSON.stringify(previewAttributeDisplay);
+  const pricing = sharedPricing(previewAttributeDisplay, rows);
+  const conflicts = new Set(pricing?.fields.flatMap((field) => field.conflicts.length ? field.keys : []));
+  const priceCount = pricing?.fields.length ?? rows.length;
+  const priceSummary = priceCount === 1 ? "1 precio" : priceCount + " precios";
+  const specs = parseVariantAttributes(specifications);
+  const preview: CatalogItem = {
+    id: "preview", slug: "vista-previa", name: name.trim() || "Nombre del producto", description, summary, highlights, care, delivery,
+    specifications: specs ?? {}, attribute_display: previewAttributeDisplay,
+    variants: offeredRows.flatMap((row, index) => {
+      const cents = conflicts.has(row.key) ? undefined : priceCents(row.price.trim());
+      if (simple && cents === undefined) return [];
+      const price = cents ?? 0;
+      const discount = Math.max(0, ...activePromotions.map(({ discount_kind, discount_value }) =>
+        discount_kind === "percentage" ? Math.round(price * discount_value / 100) : Math.min(price, discount_value)));
+      return [{
+        id: String(row.key), name: simple ? "Estándar" : row.name.trim() || "Variante " + (index + 1),
+        attributes: simple ? {} : parsedAttributes.get(row.key) ?? {},
+        price_cents: price - discount, original_price_cents: price, is_default: simple, available: true,
+        previewPricePending: cents === undefined, photo_id: imageIds.has(row.photo) ? row.photo : null,
+      }];
+    }),
+    media: images.flatMap(({ id, kind, alt_text }) =>
+      kind ? [{ id, kind, alt_text, src: "/gestion/media/" + id }] : []),
+  };
+
+  const prices = pricing ? pricing.fields.map(({ value }) => value) : rows.map(({ price }) => price);
+  const invalidPrices = prices.filter((value) => priceCents(value.trim()) === undefined).length;
+  const priceError = conflicts.size ? "Elegí un precio común para las variantes con importes distintos."
+    : invalidPrices ? (simple ? "Ingresá el precio del producto." :
+      invalidPrices === 1 ? "Revisá el precio pendiente." : "Revisá " + invalidPrices + " precios.")
+    : !simple && rows.some((row) => !row.name.trim()) ? "Hay variantes sin nombre."
+    : invalidDetails.size ? "Revisá los nombres y valores de las características."
+    : published && !offeredRows.length ? "Elegí al menos una variante para ofrecer." : undefined;
+  const specsError = !specs || Object.keys(specs).length > 50 ? "Completá cada característica con un nombre único y un valor." : undefined;
+  const highlightsError = highlights.length > 1200 ? "Las características destacadas superan los 1200 caracteres." : undefined;
+  const review: ReviewItem[] = [
+    { section: 0, summary: [name, ...categories.filter(({ id }) => selected.includes(id)).map(({ name }) => name)].join(" · "),
+      error: name.trim() ? highlightsError : "Escribí el nombre del producto." },
+    { section: 1, summary: imageOptions.length ? imageOptions.length + (imageOptions.length === 1 ? " foto" : " fotos") : "Sin foto",
+      error: uploading ? "Subiendo imágenes…" : !product && !imageOptions.length ? "Subí una foto principal." : undefined,
+      optional: !imageOptions.length },
+    { section: 2, summary: attributeDrafts.map(({ key, label }) => label || key).join(" · ") || "Sin atributos",
+      error: attributeError?.message ?? (attributeDisplay.length > 160000 ? "Reducí los textos de las opciones." : undefined),
+      optional: !attributeDrafts.length },
+    { section: 3, summary: simple ? "Precio único · $ " + primaryPrice :
+      offeredRows.length + " de " + variantCount(rows.length) + " para ofrecer · " + priceSummary, error: priceError },
+    { section: 4, summary: [specifications.trim() && "Características", care.trim() && "Cuidados", delivery.trim() && "Entrega"]
+      .filter(Boolean).join(" · ") || "Opcional", error: specsError, optional: !specifications.trim() && !care.trim() && !delivery.trim() },
+  ];
+  const canSave = !review.some((item) => item.error) && !pending;
+  const nextLabel = section === 2 && !simple && !attributeError ? "Ver " + variantCount(rows.length)
+    : section === 4 ? "Revisar producto" : "Siguiente";
+
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
-      <form action={action} className="grid min-w-0 gap-4">
+    <div ref={editor} className={styles.editor} data-preview-open={showPreview}>
+      <EditorNavigation items={review} reviewed={reviewed} section={section} goTo={goTo}
+        dirty={dirty} preview={showPreview} onPreview={togglePreview} />
+      <form action={action} aria-busy={pending} className={styles.form} noValidate onSubmit={(event) => {
+        if (section !== reviewStep || !canSave) event.preventDefault();
+      }}>
         {product && <><input type="hidden" name="id" value={product.id} /><input type="hidden" name="revision" value={product.revision} /></>}
-        <ManagementSection title="Datos del producto" actions={<TextLink href="#vista-previa-producto" className="text-sm lg:hidden">Ver vista previa</TextLink>}>
-          <label className="grid gap-1">Nombre
-            <Input name="name" required maxLength={160} placeholder="Ej. Bolsa de lino" value={name} onChange={(event) => setName(event.target.value)} />
-          </label>
-          <label className="grid gap-1">Descripción
-            <textarea className="ui-field min-h-24 px-3 py-2" name="description" maxLength={8000}
-              value={description} onChange={(event) => setDescription(event.target.value)} />
-          </label>
-          <details ref={urlDetails} className="rounded-control border border-border bg-muted p-3">
-            <summary className="cursor-pointer text-sm font-medium [overflow-wrap:anywhere]">
-              Enlace del producto
-              {slug && <span className="ms-2 font-normal text-muted-foreground">/catalogo/{slug}</span>}
-            </summary>
-            <label className="mt-3 grid gap-1 text-sm">Slug
-              <Input name="slug" required maxLength={120} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value={slug}
-                onInvalid={() => { if (urlDetails.current) urlDetails.current.open = true; }}
-                onChange={(event) => setCustomSlug(event.target.value)} />
-            </label>
-            <p className="mt-1 text-sm text-muted-foreground">{product ? "Si cambiás el slug, cambia el enlace publicado."
-              : "Se genera a partir del nombre. Podés editarlo antes de guardar."}</p>
-            {!product && customSlug !== undefined && <Button variant="secondary" className="mt-2" onClick={() => setCustomSlug(undefined)}>Usar sugerencia</Button>}
-          </details>
-          {categories.length > 0 && <fieldset className="flex flex-wrap gap-2">
-            <legend className="mb-2 font-semibold">Categorías</legend>
-            {categories.map((category) => (
-              <label key={category.id} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-border px-3 has-checked:border-primary has-checked:bg-selection">
-                <input type="checkbox" name="category" value={category.id} checked={selected.includes(category.id)}
-                  onChange={(event) => setSelected((current) => event.target.checked
-                    ? [...current, category.id] : current.filter((id) => id !== category.id))} />
-                {category.name}
+        <input type="hidden" name="mode" value={simple ? "simple" : "variants"} />
+        <input type="hidden" name="variantCount" value={rows.length} />
+        <input type="hidden" name="attributeDisplay" value={attributeDisplay} />
+        {rows.map((row, index) => {
+          const prefix = "variant-" + index + "-";
+          return <div hidden key={row.key}>
+            <input type="hidden" name={prefix + "id"} value={row.id ?? ""} />
+            <input type="hidden" name={prefix + "price"} value={conflicts.has(row.key) ? "" : row.price} />
+            {!simple && <>
+              <input type="hidden" name={prefix + "name"} value={row.name} />
+              <input type="hidden" name={prefix + "offer"} value={row.enabled ? "enabled" : "disabled"} />
+              <input type="hidden" name={prefix + "attributes"} value={serializeAttributes(row)} />
+              <input type="hidden" name={prefix + "photo"} value={imageIds.has(row.photo) ? row.photo : ""} />
+            </>}
+          </div>;
+        })}
+        <div data-editor-section="0" tabIndex={-1} hidden={section !== 0}>
+          <ManagementSection title="Información general">
+            <div className={styles.essentials}>
+              <label className="grid min-w-0 gap-1">Nombre del producto
+                <Input name="name" required maxLength={160} placeholder="Ej. Bolsa de lino" value={name}
+                  aria-invalid={reviewed && !name.trim()} onChange={(event) => setName(event.target.value)} />
               </label>
-            ))}
-          </fieldset>}
-        </ManagementSection>
-        {!product && <ManagementSection id="fotos-producto" title="Fotos" description="Subí al menos una foto. La primera será la imagen principal.">
-          <ProductMediaFields items={images} setItems={setImages} onPending={setUploading} />
-        </ManagementSection>}
-        <ManagementSection title="Precio y variantes">
-          <fieldset className="grid gap-2 sm:grid-cols-2">
-            <legend className="sr-only">Tipo de producto</legend>
-            <label className={choiceClass}>
-              <input type="radio" name="mode" value="simple" checked={simple} className="mt-1"
-                onChange={() => { if (rows.length > 1) setConfirmSimple(true); else setSimple(true); }} />
-              <span><strong className="block text-sm">Precio único</strong><span className="text-sm text-muted-foreground">Una sola opción para pedir.</span></span>
-            </label>
-            <label className={choiceClass}>
-              <input type="radio" name="mode" value="variants" checked={!simple} className="mt-1" onChange={() => setSimple(false)} />
-              <span><strong className="block text-sm">Con variantes</strong><span className="text-sm text-muted-foreground">Opciones como tamaño o color.</span></span>
-            </label>
-          </fieldset>
-          <DialogRoot open={confirmSimple} onOpenChange={setConfirmSimple}>
-            <DialogContent title="Cambiar a producto simple" description="Al guardar, se conservará la primera variante y se eliminarán las demás." initialFocus="title">
-              <div className="flex flex-wrap gap-2">
-                <DialogClose variant="secondary">Cancelar</DialogClose>
-                <DialogClose variant="destructive" onClick={() => setSimple(true)}>Cambiar a simple</DialogClose>
+              {simple || (pricing && !pricing.axes.length && !conflicts.size) ? <PriceField value={primaryPrice} onChange={updatePrice} reviewed={reviewed} /> :
+                <button type="button" className={styles.link + " self-end"} onClick={() => goTo(3)}>
+                  {variantCount(rows.length)} <ManagementIcon name="chevron" className="size-4!" />
+                </button>}
+            </div>
+            {reviewed && !name.trim() && <p role="status" className="text-sm text-danger-foreground">Escribí el nombre del producto.</p>}
+            {categories.length > 0 && <ProductCategoryField categories={categories} selected={selected} onChange={setSelected} />}
+            <div className="grid min-w-0 gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-3">
+                <label htmlFor={descriptionId}>{detailedDescription ? "Descripción completa" : "Descripción"}</label>
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+                  <input type="checkbox" name="detailedDescription" checked={detailedDescription}
+                    onChange={(event) => {
+                      const checked = event.currentTarget.checked;
+                      if (!checked && !description.trim()) setDescription(summaryText);
+                      setDetailedDescription(checked);
+                    }} />
+                  Descripción detallada
+                </label>
               </div>
-            </DialogContent>
-          </DialogRoot>
-          {simple && initialVariants.length > 1 && <p role="status">Al guardar como simple se conservará solo la primera variante.</p>}
-          <input type="hidden" name="variantCount" value={visible.length} />
-          {visible.map((row, index) => (
-            <fieldset key={row.key} className="grid gap-3 rounded-lg border border-current/20 p-4">
-              <legend className="px-1 font-semibold">{simple ? "Precio" : "Variante " + (index + 1)}</legend>
-              <input type="hidden" name={"variant-" + index + "-id"} value={row.id ?? ""} />
-              {!simple && <>
-                <label className="grid gap-1">Nombre de variante
-                  <Input name={"variant-" + index + "-name"} required maxLength={160} value={row.name}
-                    onChange={(event) => change(row.key, { name: event.target.value })} />
+              <textarea id={descriptionId} className="ui-field min-h-24 w-full px-3 py-2" name="description" maxLength={8000}
+                value={description} onChange={(event) => setDescription(event.currentTarget.value)} />
+              {detailedDescription && <div className="grid gap-1">
+                <label className="grid gap-1">Descripción resumida
+                  <textarea aria-describedby={summaryHintId} className="ui-field px-3 py-2" name="summary" maxLength={500}
+                    value={summaryText} onChange={(event) => setSummary(event.currentTarget.value)} />
                 </label>
-                <label className="grid gap-1">Atributos, uno por línea
-                  <textarea className="ui-field min-h-20 px-3 py-2" name={"variant-" + index + "-attributes"}
-                    placeholder="color: azul" value={row.attributes}
-                    onChange={(event) => change(row.key, { attributes: event.target.value })} />
-                </label>
-              </>}
-              <label className="grid gap-1">Precio en ARS
-                <Input name={"variant-" + index + "-price"} inputMode="decimal" required value={row.price}
-                  onChange={(event) => change(row.key, { price: event.target.value })} />
-              </label>
-              {!simple && <ManagementDeleteDialog className="justify-self-end"
-                label={`Quitar variante ${row.name.trim() || index + 1}`} title="Quitar variante"
-                description={`La variante «${row.name.trim() || index + 1}» se quitará al guardar el producto.`}
-                confirmLabel="Quitar variante" onConfirm={() => setRows((current) => current.filter((entry) => entry.key !== row.key))} />}
-            </fieldset>
-          ))}
-          {!simple && visible.length < 99 && <Button variant="secondary" className="gap-2" onClick={() => {
-            const key = sequence.current++;
-            setRows((current) => [...current, blank(key)]);
-          }}><ManagementIcon name="plus" /> Agregar variante</Button>}
-          {simple && visible.length === 0 && <Button variant="secondary" className="gap-2" onClick={() => {
-            const key = sequence.current++;
-            setRows([blank(key)]);
-          }}><ManagementIcon name="plus" /> Agregar precio</Button>}
-        </ManagementSection>
-        <ManagementSection title="Publicación">
-          <fieldset className="grid gap-2 sm:grid-cols-2">
-            <legend className="sr-only">Estado</legend>
-            <label className={choiceClass}>
-              <input type="radio" name="published" value="" checked={!published} className="mt-1" onChange={() => setPublished(false)} />
-              <span><strong className="block text-sm">Borrador</strong><span className="text-sm text-muted-foreground">Solo en Gestión.</span></span>
-            </label>
-            <label className={choiceClass}>
-              <input type="radio" name="published" value="on" checked={published} className="mt-1" onChange={() => setPublished(true)} />
-              <span><strong className="block text-sm">Publicado</strong><span className="text-sm text-muted-foreground">Visible en la tienda.</span></span>
-            </label>
-          </fieldset>
-          {message && <p role="alert" ref={feedback} tabIndex={-1} className="text-sm text-danger-foreground">{message}</p>}
-          {!product && images.length === 0 && <TextLink href="#fotos-producto" className="w-fit text-sm">
-            Subí una foto para poder guardar.
-          </TextLink>}
-          <Button type="submit" className="w-fit gap-2" disabled={pending || uploading || (!product && images.length === 0)}>
-            <ManagementIcon name="save" />
-            {pending ? "Guardando…" : product ? "Guardar cambios" : published ? "Publicar producto" : "Guardar borrador"}
-          </Button>
-        </ManagementSection>
-      </form>
-      <aside id="vista-previa-producto" className="grid min-w-0 gap-3 rounded-card border border-border bg-card p-4 lg:sticky lg:top-4">
-        <h2 className="font-semibold">Vista previa en vivo</h2>
-        <div role="group" aria-label="Lugar en la tienda" className="flex flex-wrap gap-2">
-          <Button type="button" variant={previewFeatured ? "primary" : "secondary"}
-            aria-pressed={previewFeatured} onClick={() => setPreviewFeatured(true)}>Inicio</Button>
-          <Button type="button" variant={previewFeatured ? "secondary" : "primary"}
-            aria-pressed={!previewFeatured} onClick={() => setPreviewFeatured(false)}>Catálogo</Button>
+                <p id={summaryHintId} className="text-sm text-muted-foreground">Se muestra debajo del nombre en la ficha.</p>
+              </div>}
+            </div>
+            <input type="hidden" name="highlights" value={highlights} />
+            <HighlightFields initialValue={product?.product_information?.highlights ?? ""} onChange={setHighlights} />
+            {highlightsError && <p role="status" className="text-sm text-danger-foreground">{highlightsError}</p>}
+          </ManagementSection>
         </div>
-        <ProductCardPreview theme={theme} entry={preview} featured={previewFeatured} />
-        {product && <TextLink href="#multimedia" className="text-sm">Editar fotos y videos</TextLink>}
-        {previewFeatured && <p className="text-sm text-muted-foreground">
-          Para mostrarlo en Inicio, publicalo y agregalo a «Los destacados» en Contenido de portada.
-        </p>}
-      </aside>
+        <div data-editor-section="1" tabIndex={-1} hidden={section !== 1}>
+          <ManagementSection id="fotos-producto" title="Fotografías" description="La primera foto se usa como portada.">
+            <ProductMediaFields items={images} setItems={setImages} onPending={setUploading} allowVideos={Boolean(product)} />
+          </ManagementSection>
+        </div>
+        <div data-editor-section="2" tabIndex={-1} hidden={section !== 2}>
+          <ManagementSection title="Atributos y opciones" description={attributeDrafts.length ?
+            "Cada combinación de opciones genera una variante." : "Si el cliente puede elegir entre varias opciones, agregalas acá."}>
+            <AttributeDisplayFields groups={attributeDrafts} images={imageOptions} onChange={changeAttributes} error={attributeError} />
+            <div className={styles.attributeSummary} role="status">
+              {attributeError ? <span>Al completar las opciones, las variantes se actualizan automáticamente.</span>
+                : simple ? <span>El producto se ofrece con un solo precio.</span>
+                : <><span>{attributeDrafts.map((group) =>
+                  (group.label || group.key) + " (" + group.options.filter(({ value }) => value.trim()).length + ")").join(" × ")}</span>
+                  <strong>{variantCount(rows.length)} · {priceSummary}</strong></>}
+              {!attributeError && conflicts.size > 0 && <span className="text-danger-foreground">
+                Hay precios distintos para la misma opción. Elegí el importe en Variantes y precios.
+              </span>}
+            </div>
+          </ManagementSection>
+        </div>
+        <div data-editor-section="3" tabIndex={-1} hidden={section !== 3}>
+          <ManagementSection title="Variantes y precios">
+            {attributeError && <button type="button" className="rounded-control bg-danger p-3 text-start text-sm text-danger-foreground"
+              onClick={() => goTo(2)}>{attributeError.message} Volver a Atributos</button>}
+            {simple ? <>
+              <PriceField value={primaryPrice} onChange={updatePrice} reviewed={reviewed} />
+              <button type="button" className={styles.link} onClick={() => goTo(2)}>
+                <ManagementIcon name="plus" className="size-4!" /> Configurar atributos y variantes
+              </button>
+              {!attributeDrafts.length && <button type="button" className={styles.link} onClick={() => {
+                setRows([{ ...rows[0], name: "" }]);
+                setSimple(false);
+              }}>Crear variantes manualmente</button>}
+            </> : <>
+              <VariantMatrix key={rows.map(({ key }) => key).join("-")} rows={rows} images={imageOptions} setRows={setRows} reviewed={reviewed}
+                invalidDetails={invalidDetails} generated={!!attributeDrafts.length} pricing={pricing}
+                onAdd={() => {
+                  if (attributeDrafts.length) goTo(2);
+                  else if (rows.length < 99) setRows([...rows, blankVariant(Math.max(...rows.map(({ key }) => key)) + 1)]);
+                }}
+                onRemove={(key) => {
+                  if (rows.length === 1) useSinglePrice();
+                  else setRows(rows.filter((row) => row.key !== key));
+                }} />
+              <button type="button" className={styles.link} onClick={() => setConfirmSimple(true)}>Quitar todas las variantes</button>
+            </>}
+          </ManagementSection>
+        </div>
+        <div data-editor-section="4" tabIndex={-1} hidden={section !== 4}>
+          <ManagementSection title="Ficha técnica">
+            <input type="hidden" name="specifications" value={specifications} />
+            <SpecificationFields initial={product?.product_information?.specifications} onChange={setSpecifications} />
+            {specsError && <p role="status" className="text-sm text-danger-foreground">{specsError}</p>}
+            <ManagementFields>
+              <label className="grid gap-1">Cuidados
+                <textarea className="ui-field min-h-20 px-3 py-2" name="care" maxLength={4000} value={care}
+                  onChange={(event) => setCare(event.target.value)} />
+              </label>
+              <label className="grid gap-1">Entrega
+                <textarea className="ui-field min-h-20 px-3 py-2" name="delivery" maxLength={4000} value={delivery}
+                  onChange={(event) => setDelivery(event.target.value)} />
+              </label>
+            </ManagementFields>
+          </ManagementSection>
+        </div>
+        <div data-editor-section="5" tabIndex={-1} hidden={section !== reviewStep}>
+          <ProductReview items={review} goTo={goTo} published={published} setPublished={setPublished} creating={!product} />
+          {message && <p role="alert" ref={feedback} tabIndex={-1} className="mt-3 rounded-control bg-danger p-3 text-sm text-danger-foreground">{message}</p>}
+        </div>
+        <div className={styles.footer}>
+          {section > 0 && <button type="button" className={styles.link} onClick={() => goTo(section - 1)}>
+            <ManagementIcon name="chevron" className="size-4! rotate-180" /> Anterior
+          </button>}
+          {section === 1 && simple && !attributeDrafts.length &&
+            <button type="button" className={styles.link} onClick={() => goTo(reviewStep)}>Ir a revisión</button>}
+          {section === reviewStep ?
+            <Button key="save" type="submit" className="ms-auto gap-2" disabled={!canSave}>
+              <ManagementIcon name="save" className="size-4!" />
+              {pending ? "Guardando…" : product ? "Guardar cambios" : published ? "Publicar producto" : "Guardar borrador"}
+            </Button> :
+            <Button key="next" className="ms-auto gap-2" onClick={() => goTo(section + 1)}>
+              {nextLabel} <ManagementIcon name="arrow" className="size-4!" />
+            </Button>}
+        </div>
+      </form>
+      <ProductLivePreview theme={theme} entry={preview} />
+      <DialogRoot open={Boolean(replacement)} onOpenChange={(open) => { if (!open) setReplacement(undefined); }}>
+        <DialogContent title="Actualizar variantes" initialFocus="title"
+          description="Al guardar se quitarán las variantes que no coincidan con estas opciones. Las demás conservarán sus precios y fotos.">
+          <div className="flex flex-wrap gap-2">
+            <DialogClose variant="secondary">Cancelar</DialogClose>
+            <DialogClose onClick={() => { if (replacement) applyVariants(replacement); }}>Actualizar variantes</DialogClose>
+          </div>
+        </DialogContent>
+      </DialogRoot>
+      <DialogRoot open={confirmSimple} onOpenChange={setConfirmSimple}>
+        <DialogContent title="Quitar todas las variantes" initialFocus="title"
+          description="Se conservará el primer precio y se quitarán los atributos y variantes al guardar.">
+          <div className="flex flex-wrap gap-2">
+            <DialogClose variant="secondary">Cancelar</DialogClose>
+            <DialogClose variant="destructive" onClick={useSinglePrice}>Quitar variantes</DialogClose>
+          </div>
+        </DialogContent>
+      </DialogRoot>
     </div>
   );
 }

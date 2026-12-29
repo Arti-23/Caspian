@@ -46,8 +46,8 @@ export function CartContents({ onNavigate, checkoutSession }: { onNavigate?: () 
                   <div className="grid min-w-0 content-start gap-2">
                     <div className="grid gap-1">
                       <p className="font-semibold leading-snug [overflow-wrap:anywhere]">
-                        <Link href={`/catalogo/${line.slug}`} onNavigate={onNavigate}
-                          scroll={pathname !== `/catalogo/${line.slug}`} className="ui-link">{line.productName}</Link>
+                        <Link href={`/catalogo/${line.productId ?? line.slug}`} onNavigate={onNavigate}
+                          scroll={pathname !== `/catalogo/${line.productId ?? line.slug}`} className="ui-link">{line.productName}</Link>
                       </p>
                       {line.variantName && <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{line.variantName}</p>}
                       <p className="flex flex-wrap items-baseline gap-x-2 text-sm tabular-nums">

@@ -1,8 +1,11 @@
 "use server";
 
+import { pricesAgree } from "../../../../shared/catalog/product-pricing";
+import { parseAttributeDisplay } from "../../../../shared/catalog/attribute-display";
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect, RedirectType } from "next/navigation";
-import { parseCatalogRevision, parseCategoryForm, parseProductForm, uuidPattern } from "../../../../shared/catalog/management-form";
+import { parseCatalogRevision, parseCategoryForm, parseProductForm, parseVariantAttributes, uuidPattern } from "../../../../shared/catalog/management-form";
 import { requireManagementAccess } from "../access";
 
 const catalog = "/gestion/catalogo";
@@ -34,12 +37,32 @@ export async function saveProduct(_previousMessage: string, form: FormData): Pro
   const values = parseProductForm(form);
   if (!values) return "Revisá los campos, los precios y las variantes antes de guardar.";
   const { target, expected_revision, ...fields } = values;
-  const images = target ? [] : productMediaIds(form);
+  const images = productMediaIds(form);
   if (!images || (!target && !images.length)) return "Subí al menos una foto para crear el producto.";
-  const { data, error } = target
-    ? await client.rpc("save_catalog_product", { target, expected_revision, ...fields })
-    : await client.rpc("create_catalog_product_with_photos", { ...fields, media_ids: images });
-  if (error?.code === "23505") return "Ese slug ya está en uso.";
+  if (fields.variants.some(({ photo_id }) => photo_id && !images.includes(photo_id))) {
+    return "Elegí fotos que estén asociadas al producto.";
+  }
+  function text(key: string) {
+    const value = form.get(key);
+    return typeof value === "string" ? value.trim() : "";
+  }
+  const detailed_description = form.get("detailedDescription") === "on";
+  const summary = detailed_description ? text("summary") : "";
+  const highlights = text("highlights");
+  const care = text("care");
+  const delivery = text("delivery");
+  const attribute_display = parseAttributeDisplay(text("attributeDisplay"), images);
+  if (!attribute_display) return "Revisá las muestras y las opciones de los atributos.";
+  if (!pricesAgree(attribute_display, fields.variants)) return "Revisá los precios compartidos en Variantes y precios.";
+  const specifications = parseVariantAttributes(text("specifications"));
+  if (summary.length > 500 || highlights.length > 1200 || care.length > 4000 || delivery.length > 4000 || !specifications ||
+    Object.keys(specifications).length > 50) return "Revisá la ficha técnica y la extensión de los textos.";
+  const existing = target ? await client.from("products").select("slug").eq("id", target).maybeSingle() : null;
+  if (target && !existing?.data) return "No pudimos cargar el producto para guardarlo.";
+  const product_slug = existing?.data?.slug ?? randomUUID();
+  const { data, error } = await client.rpc("save_catalog_product_information", {
+    target, expected_revision, product_slug, ...fields, media_ids: images, information: { summary, detailed_description, highlights, care, delivery, specifications, attribute_display },
+  });
   if (error?.code === "40001") return "El producto cambió desde que lo abriste. Recargá antes de guardar.";
   if (!target && error?.code === "23503") return "No pudimos guardar las fotos o categorías elegidas. Revisalas y volvé a intentar.";
   if (error) return "No pudimos guardar el producto. Revisá los datos e intentá de nuevo.";

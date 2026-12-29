@@ -52,35 +52,44 @@ export function parseVariantAttributes(text: string) {
 }
 
 export function parseProductForm(form: FormData) {
-  const item = parseCategoryForm(form);
+  const id = field(form, "id");
+  const name = field(form, "name");
+  const revision = parseCatalogRevision(form.get("revision"));
+  if ((id && (!uuidPattern.test(id) || revision === undefined)) || !name || name.length > 160) return;
+  const published = form.get("published") === "on";
   const mode = field(form, "mode");
   const countText = field(form, "variantCount");
   const description = field(form, "description");
-  if (!item || description.length > 8_000 || (mode !== "simple" && mode !== "variants") ||
+  if (description.length > 8_000 || (mode !== "simple" && mode !== "variants") ||
     !/^\d{1,2}$/u.test(countText)) return;
   const count = Number(countText);
-  if ((mode === "simple" && count !== 1) || (item.published && count < 1)) return;
+  if ((mode === "simple" && count !== 1) || (published && count < 1)) return;
   const categoryIds = form.getAll("category");
   if (categoryIds.some((value) => typeof value !== "string" || !uuidPattern.test(value))) return;
   const variants = [];
   const ids = new Set<string>();
   for (let index = 0; index < count; index++) {
     const prefix = "variant-" + index + "-";
-    const id = field(form, prefix + "id");
+    const variantId = field(form, prefix + "id");
     const name = mode === "simple" ? "Estándar" : field(form, prefix + "name");
     const price = priceCents(field(form, prefix + "price"));
     const options = mode === "simple" ? {} : parseVariantAttributes(field(form, prefix + "attributes"));
-    if ((id && (!item.id || !uuidPattern.test(id) || ids.has(id))) ||
+    if ((variantId && (!id || !uuidPattern.test(variantId) || ids.has(variantId))) ||
       !name || name.length > 160 || price === undefined || !options) return;
-    if (id) ids.add(id);
+    if (variantId) ids.add(variantId);
+    const photoId = field(form, prefix + "photo");
+    if (photoId && !uuidPattern.test(photoId)) return;
     variants.push({
-      id: id || null, name, attributes: options, price_cents: price,
+      id: variantId || null, name, attributes: options, price_cents: price,
       available: true,
+      commercial_enabled: mode === "simple" || field(form, prefix + "offer") !== "disabled",
+      photo_id: photoId || null,
     });
   }
+  if (published && !variants.some((variant) => variant.commercial_enabled)) return;
   return {
-    target: item.id, expected_revision: item.revision ?? null, product_slug: item.slug,
-    product_name: item.name, product_description: description, should_publish: item.published,
+    target: id || null, expected_revision: revision ?? null,
+    product_name: name, product_description: description, should_publish: published,
     simple: mode === "simple", category_ids: [...new Set(categoryIds)], variants,
   };
 }

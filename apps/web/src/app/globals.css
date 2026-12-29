@@ -119,6 +119,57 @@
     background-color: color-mix(in srgb, var(--foreground) 45%, transparent);
   }
 
+  body:has(.ui-drawer[open]) {
+    padding-inline-end: var(--drawer-scrollbar-width, 0px);
+  }
+
+  .ui-drawer {
+    --drawer-offset: 100%;
+    --drawer-duration: 500ms;
+    justify-content: flex-end;
+    overflow: clip;
+  }
+
+  .ui-drawer[data-side="left"] {
+    --drawer-offset: -100%;
+    justify-content: flex-start;
+  }
+
+  .ui-drawer-panel {
+    transform: translate3d(var(--drawer-offset), 0, 0);
+    transition: transform var(--drawer-duration) ease;
+  }
+
+  .ui-drawer[data-visible] > .ui-drawer-panel {
+    transform: translate3d(0, 0, 0);
+  }
+
+  .ui-drawer::backdrop {
+    background-color: rgb(0 0 0 / 20%);
+    opacity: 0;
+    transition: opacity var(--drawer-duration) ease;
+  }
+
+  .ui-drawer[data-visible]::backdrop {
+    opacity: 1;
+  }
+
+  @starting-style {
+    .ui-drawer[data-visible] > .ui-drawer-panel {
+      transform: translate3d(var(--drawer-offset), 0, 0);
+    }
+
+    .ui-drawer[data-visible]::backdrop {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-drawer-panel, .ui-drawer::backdrop {
+      transition: none;
+    }
+  }
+
   @media (forced-colors: active) {
     .ui-button:focus-visible, .ui-field:focus-visible, .ui-link:focus-visible {
       outline: 2px solid Highlight;

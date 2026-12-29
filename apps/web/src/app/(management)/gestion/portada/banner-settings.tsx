@@ -2,23 +2,28 @@
 
 import Image from "next/image";
 import { useActionState, useState } from "react";
+import { heroFields, type HeroCopy } from "../../../../shared/catalog/hero-copy";
 import type { StorefrontTheme } from "../../../../shared/theme/presets";
 import { Button } from "../../../../shared/ui/button";
 import { Input } from "../../../../shared/ui/input";
 import { TextLink } from "../../../../shared/ui/text-link";
 import { heroPhotoSlots, StorefrontHero } from "../../../(storefront)/_components/storefront-hero";
 import { ManagementIcon } from "../../_components/management-icon";
-import { ManagementFeedback } from "../../_components/management-page";
+import { ManagementFeedback, ManagementFields } from "../../_components/management-page";
 import { ManagementDeleteDialog } from "../../_components/management-delete-dialog";
 import { StorefrontPreview } from "../../_components/storefront-preview";
 import { ImagePicker, type ImageOption } from "../image-picker";
-import { saveBanners, type Banner } from "./actions";
+import { saveHeroCopy, saveBanners, type Banner } from "./actions";
 
 const imagePath = (id: string) => id ? `/gestion/media/${id}` : undefined;
 const bannerTitle = (banner: Banner) => banner.heading.trim() || "Nuevo banner";
 const byVisibility = (items: Banner[]) => [...items.filter(({ published }) => published), ...items.filter(({ published }) => !published)];
 
-export function BannerSettings({ initial, images, theme }: { initial: Banner[]; images: ImageOption[]; theme: StorefrontTheme }) {
+export function BannerSettings({ initialCopy, initial, images, theme }: { initialCopy: HeroCopy; initial: Banner[]; images: ImageOption[]; theme: StorefrontTheme }) {
+  const caspian = theme.logo === "caspian";
+  const [copy, setCopy] = useState(initialCopy);
+  const [copyResult, saveCopy, savingCopy] = useActionState(saveHeroCopy, { saved: initialCopy });
+  const copyChanged = heroFields.some(({ key }) => copy[key].trim() !== copyResult.saved[key]);
   const [result, save, pending] = useActionState(saveBanners, { snapshot: initial });
   const [banners, setBanners] = useState(initial);
   const [removedIds, setRemovedIds] = useState<string[]>([]);
@@ -135,12 +140,8 @@ export function BannerSettings({ initial, images, theme }: { initial: Banner[]; 
         </div>
       </div>
       {editing === banner.id && <div className="grid gap-3 border-t border-border p-3">
-        <label className="grid gap-1">{banner.id === hero?.id ? "Título del hero" : "Nombre de la foto"}
+        {(caspian || banner.id !== hero?.id) && <label className="grid gap-1">Nombre de la foto
           <Input maxLength={160} value={banner.heading} disabled={pending} onChange={(event) => edit(banner.id, { heading: event.target.value })} />
-        </label>
-        {banner.id === hero?.id && <label className="grid gap-1">Descripción del hero (opcional)
-          <textarea rows={3} maxLength={500} className="ui-field px-3 py-2" value={banner.description ?? ""} disabled={pending}
-            onChange={(event) => edit(banner.id, { description: event.target.value })} />
         </label>}
         <fieldset disabled={pending}>
           <ImagePicker name="cover" images={images} initialId={banner.media_id} onPending={setUploading}
@@ -157,12 +158,52 @@ export function BannerSettings({ initial, images, theme }: { initial: Banner[]; 
   }
 
   return <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+    <div className="grid min-w-0 gap-5">
+    {caspian && <form action={saveCopy} className="grid gap-3 border-b border-border pb-5">
+      <h3 className="font-semibold">Textos del hero</h3>
+      <ManagementFields>
+        {[...heroFields.filter(({ key }) => key !== "description" && key !== "note"),
+          ...heroFields.filter(({ key }) => key === "description" || key === "note")].map(({ key, label, limit }) => {
+          const required = key === "title" || key === "button";
+          const field = {
+            name: key, maxLength: limit, required, disabled: savingCopy, value: copy[key],
+            onChange: ({ target: { value } }: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+              setCopy(current => ({ ...current, [key]: value })),
+          };
+          return <label key={key} className={`grid gap-1.5 text-sm font-medium ${key === "description" || key === "note" ? "col-span-full" : ""}`}>
+            <span className="flex items-center justify-between gap-2">
+              {label}
+              <span className="text-xs font-normal text-muted-foreground">{copy[key].length}/{limit}</span>
+            </span>
+            {key === "description" || key === "note"
+              ? <textarea {...field} rows={key === "note" ? 2 : 3} className="ui-field px-3 py-2" />
+              : <Input {...field} />}
+          </label>;
+        })}
+      </ManagementFields>
+      <p className="text-sm text-muted-foreground">Solo el título y el botón son obligatorios. Dejá los demás campos vacíos para ocultarlos.</p>
+      <Button type="submit" className="w-fit gap-2" disabled={!copyChanged || savingCopy || !copy.title.trim() || !copy.button.trim()}>
+        <ManagementIcon name="save" /> {savingCopy ? "Guardando…" : "Guardar textos"}
+      </Button>
+      <ManagementFeedback error={copyResult.error && copyResult.message}
+        success={!copyResult.error && !copyChanged && copyResult.message} />
+    </form>}
     <form action={save} className="grid min-w-0 gap-4">
       <input type="hidden" name="banners" value={JSON.stringify(desired)} />
       <input type="hidden" name="removed" value={JSON.stringify(pendingRemoval)} />
+      {!caspian && hero && <div className="grid gap-3 border-b border-border pb-4">
+        <label className="grid gap-1.5 text-sm font-medium">Título del hero
+          <Input maxLength={160} value={hero.heading} disabled={pending}
+            onChange={(event) => edit(hero.id, { heading: event.target.value })} />
+        </label>
+        <label className="grid gap-1.5 text-sm font-medium">Descripción del hero (opcional)
+          <textarea rows={3} maxLength={500} className="ui-field px-3 py-2" value={hero.description ?? ""} disabled={pending}
+            onChange={(event) => edit(hero.id, { description: event.target.value })} />
+        </label>
+      </div>}
       <section className="grid gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-semibold">En el hero</h3>
+          <h3 className="font-semibold">Fotos del hero</h3>
           <TextLink href="#vista-previa-banners" className="text-sm lg:hidden">Ver vista previa</TextLink>
         </div>
         {visible.length ? <ol className="grid gap-2">{visible.map(renderBanner)}</ol> :
@@ -186,14 +227,15 @@ export function BannerSettings({ initial, images, theme }: { initial: Banner[]; 
           onClick={() => setRemovedIds((current) => current.filter((id) => !pendingRemoval.includes(id)))}>Deshacer</Button>
       </div>}
       <Button type="submit" disabled={!changed || incomplete || locked} className="w-fit gap-2">
-        <ManagementIcon name="save" /> {pending ? "Guardando…" : "Guardar hero"}
+        <ManagementIcon name="save" /> {pending ? "Guardando…" : caspian ? "Guardar fotos" : "Guardar hero"}
       </Button>
       <p role="status" className="sr-only">{announcement}</p>
       <ManagementFeedback error={result.error && result.message} success={!result.error && !changed && result.message} />
     </form>
-    <div className="grid min-w-0 gap-3">
+    </div>
+    <div className="grid min-w-0 gap-3 lg:sticky lg:top-20">
       <StorefrontPreview theme={theme} id="vista-previa-banners" title="Vista previa · Hero de Inicio">
-        <StorefrontHero heading={hero ? bannerTitle(hero) : theme.name} description={hero?.description}
+        <StorefrontHero copy={copy} heading={hero ? bannerTitle(hero) : theme.name} description={hero?.description}
           photos={photos} caspian={theme.logo === "caspian"}
           previewId="banner-settings-hero" />
       </StorefrontPreview>

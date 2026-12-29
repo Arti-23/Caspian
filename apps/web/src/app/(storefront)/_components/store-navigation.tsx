@@ -4,22 +4,43 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCart } from "../../../shared/cart/use-cart";
 import { DialogTrigger } from "../../../shared/ui/dialog";
-import s from "./storefront.module.css";
+import s from "./store-navigation.module.css";
+
+function WovenCatalogLink() {
+  const pathname = usePathname();
+  return (
+    <Link href="/catalogo" aria-current={pathname === "/catalogo" ? "page" : undefined} className={s.catalog}>
+      <span className={s.label}>Catálogo <span className={s.arrow} aria-hidden="true">↗</span></span>
+    </Link>
+  );
+}
+
+function BoutiqueBag() {
+  return (
+    <svg className={s.bag} viewBox="0 0 34 34" aria-hidden="true" fill="none"
+      stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path className={s.paper} d="M7 11H27L29 31H5Z" fillOpacity=".43" />
+      <path className={s.handle} d="M12 14V9a5 5 0 0 1 10 0v5" />
+      <path d="M7 15H27M10 16 9 30M24 16l1 14" opacity=".65" />
+    </svg>
+  );
+}
+
+function CartButton() {
+  const count = useCart((cart) => cart.lines.reduce((sum, line) => sum + line.quantity, 0));
+  return (
+    <DialogTrigger className={s.cart} aria-label={`Abrir carrito, ${count} ${count === 1 ? "producto" : "productos"}`}>
+      <BoutiqueBag />
+      {count > 0 && <span key={count} className={s.badge} aria-hidden="true">{count > 99 ? "99+" : count}</span>}
+    </DialogTrigger>
+  );
+}
 
 export function StoreNavigation() {
-  const pathname = usePathname();
-  const count = useCart((cart) => cart.lines.reduce((sum, line) => sum + line.quantity, 0));
-
   return (
     <>
-      <nav aria-label="Navegación de la tienda">
-        <Link href="/catalogo" aria-current={pathname === "/catalogo" ? "page" : undefined} className={s.navLink}>Catálogo</Link>
-      </nav>
-      <DialogTrigger className={s.cartButton + " gap-2 border-0! bg-transparent! px-1! sm:px-2! text-sm"}
-        aria-label={`Abrir carrito, ${count} ${count === 1 ? "producto" : "productos"}`}>
-        <span aria-hidden="true" className="relative mt-1 h-3.5 w-4 rounded-xs border-[1.5px] border-current before:absolute before:start-1/2 before:-top-1.5 before:h-1.5 before:w-2 before:-translate-x-1/2 before:rounded-t-full before:border-[1.5px] before:border-b-0 before:border-current" />
-        <span aria-hidden="true" className="tabular-nums">({count > 99 ? "99+" : count})</span>
-      </DialogTrigger>
+      <nav aria-label="Navegación de la tienda"><WovenCatalogLink /></nav>
+      <CartButton />
     </>
   );
 }

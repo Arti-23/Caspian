@@ -41,13 +41,15 @@ export function VariantButtons({ variants, selected, onSelect, name }: {
   </fieldset>;
 }
 
-export function ProductPrice({ variant, listedPrice }: {
-  variant?: PublicVariant; listedPrice?: number;
+export function ProductPrice({ variant, listedPrice, describeUnit = false, from = false }: {
+  variant?: PublicVariant; listedPrice?: number; describeUnit?: boolean; from?: boolean;
 }) {
+  if (variant?.previewPricePending) return <p className="text-sm text-muted-foreground">Precio pendiente</p>;
   const amount = variant?.price_cents ?? listedPrice;
   return <div className={s.price} aria-live="polite" aria-atomic="true">
-    {amount !== undefined && <p><strong>{formatCatalogPrice(amount)}</strong>
-      {variant && variant.original_price_cents > amount && <del>{formatCatalogPrice(variant.original_price_cents)}</del>}
+    {amount !== undefined && <p>{from && <small className="text-muted-foreground">Desde</small>}<strong>{formatCatalogPrice(amount)}</strong>
+      {!from && variant && variant.original_price_cents > amount && <del>{formatCatalogPrice(variant.original_price_cents)}</del>}
+      {describeUnit && <small className="text-muted-foreground"> por unidad</small>}
     </p>}
   </div>;
 }

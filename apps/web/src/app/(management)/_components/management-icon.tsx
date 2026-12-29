@@ -1,4 +1,8 @@
 const paths = {
+  check: "M5 12l4 4L19 6",
+  eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
+  desktop: "M3 4h18v13H3zM12 17v4m-5 0h10",
+  phone: "M7 2h10v20H7zM11 19h2",
   home: "M3 10.5 12 3l9 7.5V21h-6v-7H9v7H3z",
   product: "m12 3 9 4.5v9L12 21l-9-4.5v-9L12 3Zm-9 4.5 9 4.5 9-4.5M12 12v9",
   category: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
@@ -13,6 +17,7 @@ const paths = {
   up: "M12 20V4m-6 6 6-6 6 6",
   down: "M12 4v16m-6-6 6 6 6-6",
   save: "M4 4h13l3 3v13H4zM8 4v6h8V4M8 20v-6h8v6",
+  doubleChevron: "m5 6 6 6-6 6m7-12 6 6-6 6",
   chevron: "m9 6 6 6-6 6",
   grip: "M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01",
   layout: "M3 4h18v16H3zM3 9h18m-12 0v11",
